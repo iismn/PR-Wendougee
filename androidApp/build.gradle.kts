@@ -31,16 +31,24 @@ android {
         }
     }
 
+    signingConfigs {
+        getByName("debug") {
+            val localDebugKey = file("debug.keystore")
+            if (localDebugKey.isFile) storeFile = localDebugKey
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
+                "proguard-rules.pro",
             )
         }
         debug {
+            signingConfig = signingConfigs.getByName("debug")
             isDebuggable = true
             isMinifyEnabled = false
         }
