@@ -13,5 +13,8 @@ class SetKeepScreenOnUseCase(
     suspend operator fun invoke(enabled: Boolean) {
         val userId = userRepository.selectedUser.first()?.id ?: return
         repository.setKeepScreenOn(userId, enabled)
+        if (!enabled) {
+            repository.setScreensaverEnabled(userId, false)
+        }
     }
 }
