@@ -147,7 +147,6 @@ jobs:
                 PROFILE_TEAM="$TEAM"
                 echo "PROFILE_UUID=$UUID" >> $GITHUB_ENV
                 echo "PROFILE_TEAM=$TEAM" >> "$GITHUB_ENV"
-                cp "$f" ~/Library/MobileDevice/Provisioning\ Profiles/$UUID.mobileprovision
                 break
               fi
             fi
