@@ -38,7 +38,7 @@ class DotMatrixNumberTest {
     }
 
     @Test
-    fun changedDotsLightUpInSequenceAndSettleOnTheLatestNumber() = runComposeUiTest {
+    fun latestNumberAppearsOnTheNextFrameWhileItsGlowAnimates() = runComposeUiTest {
         mainClock.autoAdvance = false
         val value = mutableStateOf("1")
         setContent {
@@ -48,26 +48,37 @@ class DotMatrixNumberTest {
         }
         waitForIdle()
         val display = onNodeWithTag("display")
-        fun levels(): Pair<Float, Float> {
+        fun levels(): Triple<Float, Float, Float> {
             val pixels = display.captureToImage().toPixelMap()
-            return pixels[pixels.width * 3 / 10, pixels.height / 14].red to
-                pixels[pixels.width / 10, pixels.height * 11 / 14].red
+            val newX = pixels.width * 3 / 10
+            val newY = pixels.height / 14
+            return Triple(
+                pixels[newX, newY].red,
+                pixels[pixels.width / 2, pixels.height * 5 / 14].red,
+                pixels[newX, newY + pixels.height / 17].red,
+            )
         }
 
         val initial = levels()
-        assertTrue(initial.first < .1f && initial.second < .1f)
+        assertTrue(initial.first < .1f && initial.second > .95f)
         runOnIdle { value.value = "8" }
-        mainClock.advanceTimeBy(96)
+        mainClock.advanceTimeByFrame()
         waitForIdle()
-        val mid = levels()
-        assertTrue(mid.first in .1f..0.85f && mid.first > mid.second + .04f, "Mid-sweep levels: $mid")
+        val immediate = levels()
+        assertTrue(immediate.first > .95f && immediate.second < .2f, "First frame: $immediate")
 
-        runOnIdle { value.value = "1" }
         mainClock.advanceTimeBy(80)
         waitForIdle()
-        val interrupted = levels()
-        assertTrue(interrupted.first > initial.first && interrupted.first <= mid.first + .08f, "Before retarget: $mid, after: $interrupted")
-        mainClock.advanceTimeBy(250)
+        val mid = levels()
+        assertEquals(immediate.first, mid.first)
+        assertTrue(mid.third > immediate.third + .02f, "Glow at start: $immediate, mid-sweep: $mid")
+
+        runOnIdle { value.value = "1" }
+        mainClock.advanceTimeByFrame()
+        waitForIdle()
+        val retargeted = levels()
+        assertTrue(retargeted.first < .1f && retargeted.second > .95f, "First frame after retarget: $retargeted")
+        mainClock.advanceTimeBy(160)
         waitForIdle()
         assertEquals(initial, levels())
     }

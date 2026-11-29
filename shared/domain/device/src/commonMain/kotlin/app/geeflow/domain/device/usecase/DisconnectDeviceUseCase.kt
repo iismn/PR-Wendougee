@@ -5,8 +5,8 @@ import org.koin.core.annotation.Factory
 
 @Factory
 class DisconnectDeviceUseCase(private val provider: DeviceControllerProvider) {
-    suspend operator fun invoke(deviceId: Long) = with(provider.getController(deviceId)) {
-        requireConnected(deviceId)
-        connection.disconnect()
+    suspend operator fun invoke(deviceId: Long) {
+        if (provider.currentDeviceId.value != deviceId) provider.getController(deviceId).requireConnected(deviceId)
+        provider.disconnect(deviceId)
     }
 }

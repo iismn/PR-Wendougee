@@ -19,10 +19,28 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class ProfileHomeTest {
     @Test
+    fun pressureAndFlowUpdateWithoutWaitingForChartSamples() = runComposeUiTest {
+        val state = mutableStateOf(DeviceDashboardViewState())
+        setContent { GeeFlowThemePreview(false) {
+            ProfileHome(state, ProfileListViewState(), SnackbarHostState(), {}, {}, {})
+        } }
+
+        mainClock.autoAdvance = false
+        runOnIdle {
+            state.value = state.value.copy(device = state.value.device.copy(pressure = "7.8", flowRate = "2.3"))
+        }
+        mainClock.advanceTimeByFrame()
+        onAllNodesWithText("7.8", useUnmergedTree = true).assertCountEquals(1)
+        onAllNodesWithText("2.3", useUnmergedTree = true).assertCountEquals(1)
+        onNodeWithTag("home-pressure-gauge").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "7.8 bar"))
+        onNodeWithTag("home-flow-gauge").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "2.3 ml/s"))
+    }
+
+    @Test
     fun metricsUseEqualVerticalGapsWithSlightHorizontalInsets() = runComposeUiTest {
         setContent {
             GeeFlowThemePreview(false) {
-                ProfileHome(DeviceDashboardViewState(), ProfileListViewState(), SnackbarHostState(), {}, {}, {})
+                ProfileHome(rememberUpdatedState(DeviceDashboardViewState()), ProfileListViewState(), SnackbarHostState(), {}, {}, {})
             }
         }
         val metrics = onNodeWithTag("home-metrics").getUnclippedBoundsInRoot()
@@ -47,7 +65,7 @@ class ProfileHomeTest {
             ProfileListViewState.Profile("b", "2", "Orbit B", "42g", true),
         ))
         setContent { GeeFlowThemePreview(false) {
-            ProfileHome(DeviceDashboardViewState(), profiles, SnackbarHostState(), deviceEvents::add, profileEvents::add, {})
+            ProfileHome(rememberUpdatedState(DeviceDashboardViewState()), profiles, SnackbarHostState(), deviceEvents::add, profileEvents::add, {})
         } }
         onNodeWithTag("profile-row-b").performClick()
         onNodeWithTag("home-manual-dial").performTouchInput { click() }
@@ -61,7 +79,7 @@ class ProfileHomeTest {
     fun emptyLibraryDoesNotInventASelectedProfile() = runComposeUiTest {
         val events = mutableListOf<ProfileListEvent>()
         setContent { GeeFlowThemePreview(false) {
-            ProfileHome(DeviceDashboardViewState(), ProfileListViewState(), SnackbarHostState(), {}, events::add, {})
+            ProfileHome(rememberUpdatedState(DeviceDashboardViewState()), ProfileListViewState(), SnackbarHostState(), {}, events::add, {})
         } }
         onNodeWithTag("home-manual-dial").assertIsNotEnabled()
         runOnIdle { assertTrue(events.isEmpty()) }
@@ -74,7 +92,7 @@ class ProfileHomeTest {
             ProfileListViewState.Profile("a", "1", "Test recipe", "", false),
         ))
         setContent { GeeFlowThemePreview(false) {
-            ProfileHome(DeviceDashboardViewState(), profiles, SnackbarHostState(), {}, events::add, {})
+            ProfileHome(rememberUpdatedState(DeviceDashboardViewState()), profiles, SnackbarHostState(), {}, events::add, {})
         } }
         onNodeWithTag("profile-row-a").performTouchInput { longClick() }
         onNodeWithTag("profile-delete-confirm").assertDoesNotExist()
@@ -98,7 +116,7 @@ class ProfileHomeTest {
             ProfileListViewState.Profile("a", "1", "Bound", "", false, bound = true),
         ))
         setContent { GeeFlowThemePreview(false) {
-            ProfileHome(DeviceDashboardViewState(), profiles, SnackbarHostState(), {}, events::add, {})
+            ProfileHome(rememberUpdatedState(DeviceDashboardViewState()), profiles, SnackbarHostState(), {}, events::add, {})
         } }
         onNodeWithTag("profile-row-a").performTouchInput { swipeLeft() }
         onNodeWithTag("profile-delete-a").performClick()
@@ -113,7 +131,7 @@ class ProfileHomeTest {
             ProfileListViewState.Profile("a", "1", "Recipe", "", false),
         ))
         setContent { GeeFlowThemePreview(false) {
-            ProfileHome(DeviceDashboardViewState(), profiles, SnackbarHostState(), {}, events::add, {})
+            ProfileHome(rememberUpdatedState(DeviceDashboardViewState()), profiles, SnackbarHostState(), {}, events::add, {})
         } }
         onNodeWithTag("profile-edit-a").assertDoesNotExist()
         onNodeWithTag("profile-row-a").performTouchInput { swipeRight() }
@@ -127,7 +145,7 @@ class ProfileHomeTest {
     fun dockHasSevenClearlyNamedActionsAndNoTemperatureShortcut() = runComposeUiTest {
         val events = mutableListOf<DeviceDashboardEvent>()
         setContent { GeeFlowThemePreview(false) {
-            ProfileHome(DeviceDashboardViewState(), ProfileListViewState(), SnackbarHostState(), events::add, {}, {})
+            ProfileHome(rememberUpdatedState(DeviceDashboardViewState()), ProfileListViewState(), SnackbarHostState(), events::add, {}, {})
         } }
         onNodeWithTag("profile-home-dock").onChildren().filter(hasClickAction()).assertCountEquals(7)
         onAllNodesWithTag("home-dock-free-control").assertCountEquals(1)
@@ -140,7 +158,7 @@ class ProfileHomeTest {
         val events = mutableListOf<DeviceDashboardEvent>()
         var state by mutableStateOf(DeviceDashboardViewState(brewButtonState = BrewButtonState.Busy))
         setContent { GeeFlowThemePreview(false) {
-            ProfileHome(state, ProfileListViewState(), SnackbarHostState(), events::add, {}, {})
+            ProfileHome(rememberUpdatedState(state), ProfileListViewState(), SnackbarHostState(), events::add, {}, {})
         } }
         onNodeWithTag("home-dock-flush").assertIsNotEnabled()
         onNodeWithTag("home-dock-brew").assertIsNotEnabled()
@@ -163,7 +181,7 @@ class ProfileHomeTest {
         var generation by mutableIntStateOf(0)
         setContent { GeeFlowThemePreview(false) {
             key(generation) {
-            ProfileHome(DeviceDashboardViewState(), ProfileListViewState(), SnackbarHostState(), deviceEvents::add, profileEvents::add, { chartsOpened++ })
+            ProfileHome(rememberUpdatedState(DeviceDashboardViewState()), ProfileListViewState(), SnackbarHostState(), deviceEvents::add, profileEvents::add, { chartsOpened++ })
             }
         } }
         for (action in listOf("profiles","charts","history","free-control","flush","scale","brew")) {
@@ -194,7 +212,7 @@ class ProfileHomeTest {
             override fun remove(key: String) { activeCircles -= key }
         }
         setContent { CompositionLocalProvider(LocalNativeCoffeeMaterials provides host) { GeeFlowThemePreview(false) {
-            ProfileHome(DeviceDashboardViewState(), profiles, SnackbarHostState(), deviceEvents::add, {
+            ProfileHome(rememberUpdatedState(DeviceDashboardViewState()), profiles, SnackbarHostState(), deviceEvents::add, {
                 if (it == ProfileListEvent.HistoryClicked) profiles = profiles.copy(showHistory = !profiles.showHistory)
             }, {})
         } } }

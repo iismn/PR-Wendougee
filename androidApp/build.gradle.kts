@@ -33,6 +33,7 @@ android {
 
     signingConfigs {
         getByName("debug") {
+            // Reuse a local debug key when present. Clean checkouts use Android's default.
             val localDebugKey = file("debug.keystore")
             if (localDebugKey.isFile) storeFile = localDebugKey
         }

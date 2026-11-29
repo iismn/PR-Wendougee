@@ -1,5 +1,12 @@
 package app.geeflow.app.review
 
+import app.geeflow.app.screensaver.Screensaver
+import app.geeflow.app.screensaver.ScreensaverMachine
+import app.geeflow.app.screensaver.ScreensaverWeather
+import app.geeflow.data.device.model.DeviceState
+import app.geeflow.data.user.model.ScreensaverClockStyle
+import kotlinx.datetime.LocalDateTime
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.luminance
@@ -83,8 +90,16 @@ val reviewScenes = listOf(
     ReviewScene("device-rename", "머신 이름 변경", "팝업") { DeviceListDesignPreview("device-rename") },
     ReviewScene("device-warning", "기기 기능 안내", "팝업") { DeviceWarningDesignPreview() },
     ReviewScene("device-found", "기기 검색 결과", "시작·연결") { AddDeviceDesignPreview(found = true) },
-    ReviewScene("screensaver", "화면 보호기", "사용자") { app.geeflow.app.screensaver.Screensaver(if (MaterialTheme.colorScheme.surface.luminance() < .1f) "21:41" else "09:41", {}) },
-    ReviewScene("screensaver-large", "화면 보호기 · 최대 크기", "사용자") { app.geeflow.app.screensaver.Screensaver("21:41", {}, sizePercent = 200) },
+    ReviewScene("screensaver", "화면 보호기", "사용자") {
+        val time = LocalDateTime(2026, 11, 29, if (MaterialTheme.colorScheme.surface.luminance() < .1f) 21 else 9, 10)
+        Screensaver(time, {}, weather = ScreensaverWeather.Current(8, 2, time.date, 12, 3, "17:14"),
+            machine = ScreensaverMachine("LITA BA", DeviceState.ConnectionStatus.Connected, brewBoilerTemp = 93))
+    },
+    ReviewScene("screensaver-large", "화면 보호기 · 최대 크기", "사용자") {
+        val time = LocalDateTime(2026, 11, 29, 22, 10)
+        Screensaver(time, {}, sizePercent = 200, clockStyle = ScreensaverClockStyle.Dot,
+            weather = ScreensaverWeather.Current(5, 2, time.date, 12, 3, "17:14"))
+    },
 ).sortedBy { when (it.category) { "추출" -> 0; "머신" -> 1; "사용자" -> 2; "시작·연결" -> 3; else -> 4 } }
 
 @Composable

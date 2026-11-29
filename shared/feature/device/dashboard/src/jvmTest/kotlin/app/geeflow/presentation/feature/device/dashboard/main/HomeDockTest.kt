@@ -22,7 +22,7 @@ class HomeDockTest {
         val events = mutableListOf<DeviceDashboardEvent>()
         var chartClicks = 0
         setContent { GeeFlowThemePreview(false) { Box(Modifier.size(500.dp, 100.dp).testTag("dock-test-root")) {
-            HomeDock(state, ProfileListViewState(), { event ->
+            HomeDock(rememberUpdatedState(state), ProfileListViewState(), { event ->
                 events += event
                 if (event is DeviceDashboardEvent.DockOrderChanged) state = state.copy(dockOrder = event.order)
             }, {}, { chartClicks++ })
@@ -54,7 +54,7 @@ class HomeDockTest {
         var state by mutableStateOf(DeviceDashboardViewState(brewButtonState = BrewButtonState.Busy))
         val events = mutableListOf<DeviceDashboardEvent>()
         setContent { GeeFlowThemePreview(false) { Box(Modifier.size(500.dp, 100.dp).testTag("dock-test-root")) {
-            HomeDock(state, ProfileListViewState(), { event ->
+            HomeDock(rememberUpdatedState(state), ProfileListViewState(), { event ->
                 events += event
                 if (event is DeviceDashboardEvent.DockOrderChanged) state = state.copy(dockOrder = event.order)
             }, {}, {})
@@ -81,7 +81,7 @@ class HomeDockTest {
     fun quickSwipesAndStationaryLongHoldsNeverRunPumpActions() = runComposeUiTest {
         val events = mutableListOf<DeviceDashboardEvent>()
         setContent { GeeFlowThemePreview(false) { Box(Modifier.size(500.dp, 100.dp).testTag("dock-test-root")) {
-            HomeDock(DeviceDashboardViewState(), ProfileListViewState(), events::add, {}, {})
+            HomeDock(rememberUpdatedState(DeviceDashboardViewState()), ProfileListViewState(), events::add, {}, {})
         } } }
         val root = onNodeWithTag("dock-test-root")
         for (action in listOf("flush", "brew")) {
@@ -101,7 +101,7 @@ class HomeDockTest {
         val events = mutableListOf<DeviceDashboardEvent>()
         var chartClicks = 0
         setContent { GeeFlowThemePreview(false) { Box(Modifier.size(500.dp, 100.dp).testTag("dock-test-root")) {
-            HomeDock(state, ProfileListViewState(), events::add, {}, { chartClicks++ })
+            HomeDock(rememberUpdatedState(state), ProfileListViewState(), events::add, {}, { chartClicks++ })
         } } }
         waitForIdle()
         val root = onNodeWithTag("dock-test-root")
@@ -125,7 +125,7 @@ class HomeDockTest {
         var state by mutableStateOf(DeviceDashboardViewState())
         val events = mutableListOf<DeviceDashboardEvent>()
         setContent { GeeFlowThemePreview(false) { Box(Modifier.size(500.dp, 100.dp).testTag("dock-test-root")) {
-            HomeDock(state, ProfileListViewState(), events::add, {}, {})
+            HomeDock(rememberUpdatedState(state), ProfileListViewState(), events::add, {}, {})
         } } }
         val root = onNodeWithTag("dock-test-root")
         fun center(tag: String) = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.center - root.fetchSemanticsNode().boundsInRoot.topLeft

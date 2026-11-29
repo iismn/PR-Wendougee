@@ -25,11 +25,14 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -84,7 +87,7 @@ internal fun DeviceDashboardScreen(
     profileListViewModel: ProfileListViewModel,
     navigator: Navigator,
 ) {
-    val viewState by viewModel.viewState.collectAsStateWithLifecycle()
+    val viewState = viewModel.viewState.collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
     val snackbarState = remember { SnackbarHostState() }
     val profileListViewState by profileListViewModel.viewState.collectAsStateWithLifecycle()
@@ -146,25 +149,34 @@ internal fun DeviceDashboardScreen(
         }
     }
 
+    val deviceId by viewState.rememberSelection { it.device.id }
+    val dialog by viewState.rememberSelection { it.dialog }
     MaintenanceReminderHost(
-        deviceId = viewState.device.id,
-        blocked = viewState.dialog != null || navigator.getCurrentDestination() != DeviceDashboard(viewState.device.id),
+        deviceId = deviceId,
+        blocked = dialog != null || navigator.getCurrentDestination() != DeviceDashboard(deviceId),
         onOpen = { viewModel.handleEvent(DeviceDashboardEvent.MaintenanceReminderOpened(it)) },
         onError = { coroutineScope.launch { snackbarState.showSnackbar(getString(Res.string.error_generic)) } },
     )
 
-    viewState.dialog?.let {
+    dialog?.let {
+        val error by viewState.rememberSelection { it.device.error }
         DeviceDashboardDialog(
             model = it,
-            error = viewState.device.error,
+            error = error,
             onEvent = viewModel::handleEvent,
         )
     }
 }
 
+/** Lets independently rendered home sections observe only the values they display. */
+@Composable
+internal fun <T> State<DeviceDashboardViewState>.rememberSelection(
+    select: (DeviceDashboardViewState) -> T,
+): State<T> = remember(this, select) { derivedStateOf(structuralEqualityPolicy()) { select(value) } }
+
 @Composable
 private fun DeviceDashboardContent(
-    viewState: DeviceDashboardViewState,
+    viewState: State<DeviceDashboardViewState>,
     onEvent: (DeviceDashboardEvent) -> Unit = {},
     profileListViewState: ProfileListViewState,
     snackbarState: SnackbarHostState = SnackbarHostState(),
@@ -181,7 +193,7 @@ private fun DeviceDashboardContent(
         )
     } else {
         CompactDashboard(
-            viewState = viewState,
+            viewState = viewState.value,
             snackbarState = snackbarState,
             onEvent = onEvent,
             profileListViewState = profileListViewState,
@@ -193,7 +205,7 @@ private fun DeviceDashboardContent(
 
 @Composable
 private fun ExpandedDashboard(
-    viewState: DeviceDashboardViewState,
+    viewState: State<DeviceDashboardViewState>,
     profileListViewState: ProfileListViewState,
     snackbarState: SnackbarHostState,
     onEvent: (DeviceDashboardEvent) -> Unit = {},
@@ -218,7 +230,7 @@ private fun ExpandedDashboard(
             NativeMaterialFade(this, SwapEnterMillis, SwapExitMillis, SwapEnterDelayMillis) {
                 if (showCharts) {
                     ChartDashboard(
-                        viewState, profileListViewState, snackbarState, onEvent, onProfileListEvent,
+                        viewState.value, profileListViewState, snackbarState, onEvent, onProfileListEvent,
                         onHome = { chartsShown = false },
                     )
                 } else {
@@ -426,7 +438,7 @@ internal fun DeviceDashboardPreviewContent() {
     val state = remember { mutableStateOf(getMockDeviceDashboardViewState()) }
     val pagerState = rememberPagerState { CompactDashboardPage.entries.size }
     DeviceDashboardContent(
-        viewState = state.value,
+        viewState = state,
         profileListViewState = getMockProfileListViewState(),
         onProfileListEvent = {},
         pagerState = pagerState,
@@ -440,6 +452,6 @@ internal fun DashboardChartsDesignPreview(history: Boolean = false) {
         ProfileListViewState.HistoryBrew("2", "Blooming Espresso", "35 s · 42.0 g"),
         ProfileListViewState.HistoryBrew("3", "Gentle & Sweet", "32 s · 36.0 g"),
     ))
-    if (history) ProfileHome(getMockDeviceDashboardViewState(), profiles, remember { SnackbarHostState() }, {}, {}, {})
+    if (history) ProfileHome(remember { mutableStateOf(getMockDeviceDashboardViewState()) }, profiles, remember { SnackbarHostState() }, {}, {}, {})
     else ChartDashboard(getMockDeviceDashboardViewState(), profiles, remember { SnackbarHostState() }, onProfileListEvent = {})
 }

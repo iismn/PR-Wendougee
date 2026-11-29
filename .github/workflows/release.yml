@@ -137,22 +137,21 @@ jobs:
           export MARKETING_VERSION=$VERSION_NAME
           export CURRENT_PROJECT_VERSION=$VERSION_CODE
 
-          # Find the downloaded profile UUID
+          # Read signing metadata from the downloaded profile.
           for f in ~/Library/MobileDevice/Provisioning\ Profiles/*.mobileprovision; do
             if [ -f "$f" ]; then
-              UUID=$(security cms -D -i "$f" 2>/dev/null | plutil -extract UUID raw - 2>/dev/null || true)
-              TEAM=$(security cms -D -i "$f" 2>/dev/null | plutil -extract TeamIdentifier.0 raw - 2>/dev/null || true)
-              NAME=$(security cms -D -i "$f" 2>/dev/null | plutil -extract Name raw - 2>/dev/null || true)
+              PROFILE=$(security cms -D -i "$f" 2>/dev/null) || continue
+              UUID=$(printf '%s' "$PROFILE" | plutil -extract UUID raw - 2>/dev/null || true)
+              TEAM=$(printf '%s' "$PROFILE" | plutil -extract TeamIdentifier.0 raw - 2>/dev/null || true)
               if [ -n "$UUID" ] && [ -n "$TEAM" ]; then
                 PROFILE_UUID="$UUID"
                 PROFILE_TEAM="$TEAM"
-                echo "Using Provisioning Profile: $NAME ($PROFILE_UUID)"
                 break
               fi
             fi
           done
 
-          if [ -z "$PROFILE_UUID" ] || [ -z "$PROFILE_TEAM" ]; then
+          if [ -z "$PROFILE_UUID" ]; then
             echo "ERROR: Provisioning profile not found!"
             ls -la ~/Library/MobileDevice/Provisioning\ Profiles/ || true
             exit 1

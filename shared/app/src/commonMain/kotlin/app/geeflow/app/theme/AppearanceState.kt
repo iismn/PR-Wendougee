@@ -10,6 +10,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import app.geeflow.data.user.model.AppPaletteStyle
 import app.geeflow.data.user.model.AppTheme
+import app.geeflow.data.user.model.ScreensaverClockStyle
+import app.geeflow.data.user.model.ScreensaverDisplay
+import app.geeflow.data.user.model.ScreensaverWeatherCity
 import app.geeflow.domain.ClockThemeSchedule
 import app.geeflow.domain.user.model.AppearanceSettings
 import app.geeflow.domain.user.usecase.GetAppearanceSettingsUseCase
@@ -50,10 +53,20 @@ private val AppearanceSettingsSaver = listSaver<AppearanceSettings, Any>(
             it.textSizePercent,
             it.screensaverSizePercent,
             it.clockThemeSchedule.encode(),
+            it.screensaverDisplay.clockStyle.name,
+            it.screensaverDisplay.showMachine,
+            it.screensaverDisplay.weatherCity.name,
         )
     },
     restore = {
         AppearanceSettings(
+            screensaverDisplay = ScreensaverDisplay(
+                clockStyle = ScreensaverClockStyle.entries.firstOrNull { style -> style.name == it.getOrNull(12) }
+                    ?: ScreensaverClockStyle.Analog,
+                showMachine = it.getOrNull(13) == true,
+                weatherCity = ScreensaverWeatherCity.entries.firstOrNull { city -> city.name == it.getOrNull(14) }
+                    ?: ScreensaverWeatherCity.CurrentLocation,
+            ),
             clockThemeSchedule = ClockThemeSchedule.decode(it.getOrNull(11) as? String),
             screensaverSizePercent = it.getOrNull(10) as? Int ?: 100,
             textSizePercent = it.getOrNull(9) as? Int ?: 120,

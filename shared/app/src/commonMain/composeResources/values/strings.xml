@@ -1,2 +1,31 @@
 <resources>
+    <string name="screensaver_am">AM</string>
+    <string name="screensaver_pm">PM</string>
+    <string name="screensaver_date">%3$s · %1$d/%2$d</string>
+    <string-array name="screensaver_weekdays">
+        <item>Monday</item><item>Tuesday</item><item>Wednesday</item><item>Thursday</item>
+        <item>Friday</item><item>Saturday</item><item>Sunday</item>
+    </string-array>
+    <string name="screensaver_sunset">Sunset</string>
+    <string name="screensaver_sunset_time">Sunset %1$s</string>
+    <string name="screensaver_high_low">High %1$d° · Low %2$d°</string>
+    <string name="screensaver_weather_loading">%1$s · Loading weather…</string>
+    <string name="screensaver_weather_unavailable">%1$s · Weather unavailable</string>
+    <string name="screensaver_weather_location_denied">Allow location access or choose a weather city in Appearance.</string>
+    <string name="screensaver_clear">Clear</string>
+    <string name="screensaver_partly_cloudy">Partly cloudy</string>
+    <string name="screensaver_overcast">Overcast</string>
+    <string name="screensaver_fog">Fog</string>
+    <string name="screensaver_drizzle">Drizzle</string>
+    <string name="screensaver_rain">Rain</string>
+    <string name="screensaver_snow">Snow</string>
+    <string name="screensaver_thunderstorm">Thunderstorm</string>
+    <string name="screensaver_machine_disconnected">Machine disconnected</string>
+    <string name="screensaver_machine_connecting">Connecting</string>
+    <string name="screensaver_machine_alert">Check machine</string>
+    <string name="screensaver_machine_idle">Standby</string>
+    <string name="screensaver_machine_cleaning">Cleaning</string>
+    <string name="screensaver_machine_water_flow">Flushing</string>
+    <string name="screensaver_machine_brewing">Brewing</string>
+    <string name="screensaver_machine_boiler">Brew boiler %1$d%2$s</string>
 </resources>

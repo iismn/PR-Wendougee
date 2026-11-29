@@ -1,6 +1,11 @@
 <resources>
-    <string name="user_settings_screensaver_now">Dot 시계 지금 시작</string>
-    <string name="user_settings_screensaver_size">Dot 시계 크기</string>
+    <string name="user_settings_screensaver_now">화면 보호기 미리 보기</string>
+    <string name="user_settings_screensaver_size">시계 크기</string>
+    <string name="user_settings_screensaver_clock_style">시계 스타일</string>
+    <string name="user_settings_screensaver_analog">아날로그</string>
+    <string name="user_settings_screensaver_dot">Dot</string>
+    <string name="user_settings_screensaver_show_machine">머신 상태 표시</string>
+    <string name="user_settings_screensaver_weather_city">날씨 지역</string>
     <string name="user_settings_screensaver_size_hint">화면 보호기의 시계 크기를 조절합니다. AM/PM 간격은 유지됩니다.</string>
     <string name="user_settings_subtitle">프로필과 사용 환경 설정</string>
     <string name="user_settings_placeholder">설정할 항목을 선택해 주세요</string>

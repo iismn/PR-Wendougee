@@ -11,7 +11,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
@@ -61,6 +60,17 @@ class ModbusSession internal constructor(
         return ModbusFrame.decodeRegisters(data)
     }
 
+    /** A periodic read only uses the connection while it is free. */
+    internal suspend fun pollHoldingRegisters(address: Int, count: Int, timeout: Duration): Boolean =
+        exchangeWhenReady(ModbusFunctionCode.READ_HOLDING_REGISTERS, null, timeout, waitForTurn = false) {
+            ModbusFrame.readHoldingRegisters(unitId, address, count)
+        } != null
+
+    internal suspend fun pollCoils(address: Int, count: Int, timeout: Duration): Boolean =
+        exchangeWhenReady(ModbusFunctionCode.READ_COILS, null, timeout, waitForTurn = false) {
+            ModbusFrame.readCoils(unitId, address, count)
+        } != null
+
     suspend fun readInputRegisters(address: Int, count: Int, timeout: Duration = defaultTimeout): List<Int> {
         val request = ModbusFrame.readInputRegisters(unitId, address, count)
         val response = exchange(request, ModbusFunctionCode.READ_INPUT_REGISTERS, addressMatcher = null, timeout)
@@ -106,6 +116,13 @@ class ModbusSession internal constructor(
         ModbusFrame.parseResponse(response, unitId, ModbusFunctionCode.WRITE_MULTIPLE_REGISTERS)
     }
 
+    /** Reads the values once the connection is available. Null drops an obsolete command. */
+    internal suspend fun writeLatestRegisters(address: Int, values: () -> List<Int>?) {
+        exchangeWhenReady(ModbusFunctionCode.WRITE_MULTIPLE_REGISTERS, AddressMatcher(address), defaultTimeout) {
+            values()?.let { ModbusFrame.writeMultipleRegisters(unitId, address, it) }
+        }
+    }
+
     suspend fun writeMultipleCoils(
         address: Int,
         states: List<Boolean>,
@@ -126,43 +143,64 @@ class ModbusSession internal constructor(
         expectedFc: Byte,
         addressMatcher: AddressMatcher?,
         timeout: Duration,
-    ): ByteArray = mutex.withLock {
-        coroutineScope {
-            val requestJob = currentCoroutineContext()[Job]
-            val completion = sessionJob?.invokeOnCompletion { requestJob?.cancel() }
-            try {
-                require(payload.size >= REQUEST_MIN_SIZE && ModbusCrc.verify(payload)) { "Invalid Modbus request" }
-                require(payload[UNIT_ID_IDX] == unitId && payload[FC_IDX] == expectedFc) {
-                    "Request unit/function mismatch"
-                }
-                if (needsDrain) drainAfterTimeout()
-                try {
-                    withTimeout(timeout) {
-                        coroutineScope {
-                            val frames = ModbusNotifications()
-                            var matched: ByteArray? = null
-                            val ack = async(start = CoroutineStart.UNDISPATCHED) {
-                                notifications.first { bytes ->
-                                    matched = (if (completeFrames) listOf(bytes) else frames.receive(bytes)).firstOrNull {
-                                        matchResponse(it, payload, expectedFc, addressMatcher)
-                                    }
-                                    matched != null
-                                }
-                                requireNotNull(matched)
-                            }
-                            write(payload)
-                            val response = ack.await()
-                            ModbusFrame.parseResponse(response, unitId, expectedFc)
-                            response
-                        }
-                    }
-                } catch (exception: CancellationException) {
-                    needsDrain = true
-                    throw exception
-                }
-            } finally {
-                completion?.dispose()
+    ): ByteArray = requireNotNull(exchangeWhenReady(expectedFc, addressMatcher, timeout) { payload })
+
+    private suspend fun exchangeWhenReady(
+        expectedFc: Byte,
+        addressMatcher: AddressMatcher?,
+        timeout: Duration,
+        waitForTurn: Boolean = true,
+        request: () -> ByteArray?,
+    ): ByteArray? {
+        if (waitForTurn) mutex.lock() else if (!mutex.tryLock()) return null
+        try {
+            return exchangeLocked(expectedFc, addressMatcher, timeout, request)
+        } finally {
+            mutex.unlock()
+        }
+    }
+
+    private suspend fun exchangeLocked(
+        expectedFc: Byte,
+        addressMatcher: AddressMatcher?,
+        timeout: Duration,
+        request: () -> ByteArray?,
+    ): ByteArray? = coroutineScope {
+        val requestJob = currentCoroutineContext()[Job]
+        val completion = sessionJob?.invokeOnCompletion { requestJob?.cancel() }
+        try {
+            if (needsDrain) drainAfterTimeout()
+            val payload = request() ?: return@coroutineScope null
+            require(payload.size >= REQUEST_MIN_SIZE && ModbusCrc.verify(payload)) { "Invalid Modbus request" }
+            require(payload[UNIT_ID_IDX] == unitId && payload[FC_IDX] == expectedFc) {
+                "Request unit/function mismatch"
             }
+            try {
+                withTimeout(timeout) {
+                    coroutineScope {
+                        val frames = ModbusNotifications()
+                        var matched: ByteArray? = null
+                        val ack = async(start = CoroutineStart.UNDISPATCHED) {
+                            notifications.first { bytes ->
+                                matched = (if (completeFrames) listOf(bytes) else frames.receive(bytes)).firstOrNull {
+                                    matchResponse(it, payload, expectedFc, addressMatcher)
+                                }
+                                matched != null
+                            }
+                            requireNotNull(matched)
+                        }
+                        write(payload)
+                        val response = ack.await()
+                        ModbusFrame.parseResponse(response, unitId, expectedFc)
+                        response
+                    }
+                }
+            } catch (exception: CancellationException) {
+                needsDrain = true
+                throw exception
+            }
+        } finally {
+            completion?.dispose()
         }
     }
 

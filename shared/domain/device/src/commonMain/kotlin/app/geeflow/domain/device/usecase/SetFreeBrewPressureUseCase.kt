@@ -15,4 +15,11 @@ class SetFreeBrewPressureUseCase(
             brewing.setFreeBrewPressureTarget(pressure)
         }
     }
+
+    suspend fun latest(deviceId: Long, pressure: () -> Float?) = coordinator.withUnownedControl(deviceId) {
+        with(provider.getController(deviceId)) {
+            requireReady(deviceId)
+            brewing.setLatestFreeBrewPressureTarget(pressure)
+        }
+    }
 }

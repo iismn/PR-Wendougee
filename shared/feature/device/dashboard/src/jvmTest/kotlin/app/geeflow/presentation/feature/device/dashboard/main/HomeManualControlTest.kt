@@ -4,8 +4,11 @@ import app.geeflow.data.brew.model.FreeHandControlMode
 import app.geeflow.data.brew.model.PressureLocation
 import app.geeflow.data.device.model.*
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.*
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.withTimeout
 import kotlin.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -18,7 +21,8 @@ class HomeManualControlTest {
     @Test
     fun rotationAndModeSelectionAreDraftsAndRespectMachineLimits() = runTest {
         val writes = mutableListOf<String>()
-        val control = HomeManualControl(backgroundScope, { writes += "start" }, { _,_ -> writes += "target" }, { writes += "stop" }, { throw it })
+        val control = HomeManualControl(backgroundScope, { writes += "start" },
+            { _, value -> value()?.let { writes += "target" } }, { writes += "stop" }, { throw it })
         control.configure(capabilities, limits)
         control.updateDevice(idle)
         control.turn(6.13f)
@@ -45,26 +49,77 @@ class HomeManualControlTest {
     @Test
     fun explicitStartOrdersCommandsAndActiveRotationIsConflatedWhileStopDropsPendingTargets() = runTest {
         val writes = mutableListOf<String>()
+        val interval = capabilities.minimumWriteIntervalMillis
         lateinit var control: HomeManualControl
         val active = idle.copy(brewStatus = DeviceState.BrewStatus.FreeVariable, freeHandControlMode = FreeHandControlMode.Pressure)
         control = HomeManualControl(backgroundScope, { writes += "start:$it"; control.updateDevice(active) },
-            { mode,value -> writes += "$mode:$value" }, { writes += "stop"; control.updateDevice(idle) }, { throw it })
+            { mode, value -> value()?.let { writes += "$mode:$it" } }, { writes += "stop"; control.updateDevice(idle) }, { throw it },
+            clock = testScheduler.timeSource)
         control.configure(capabilities, limits); control.updateDevice(idle); control.turn(6f)
         control.startShot(); runCurrent()
         assertEquals(listOf("start:Pressure","Pressure:6.0"),writes)
         control.turn(7f); control.turn(8f); control.turn(9f)
-        advanceTimeBy(250); runCurrent()
+        advanceTimeBy(interval - 1); runCurrent()
+        assertEquals("Pressure:6.0", writes.last(), "A burst must respect the minimum time between writes")
+        advanceTimeBy(1); runCurrent()
         assertEquals("Pressure:9.0", writes.last())
         assertEquals(3,writes.size)
+        advanceTimeBy(interval + 50)
+        control.turn(9.5f)
+        runCurrent()
+        assertEquals("Pressure:9.5", writes.last(), "The first adjustment after a pause must write immediately")
+        advanceTimeBy(interval)
+        control.turn(9.52f)
+        runCurrent()
+        assertEquals(4, writes.size, "Repeated touch events for the same quantized target need no write")
+        control.turn(9.6f)
+        runCurrent()
+        assertEquals("Pressure:9.6", writes.last())
         control.select(ManualPriority.Flow)
         assertEquals(ManualPriority.Pressure,control.state.value.mode, "An unsupported live regulator switch must not be simulated")
         control.turn(10f); control.stopShot(); runCurrent(); advanceTimeBy(250); runCurrent()
         assertEquals("stop", writes.last())
-        assertEquals(4,writes.size)
+        assertEquals(6,writes.size)
         assertFalse(control.state.value.active)
         control.updateDevice(idle.copy(brewStatus = DeviceState.BrewStatus.Profile))
         control.turn(11f); control.startShot(); advanceTimeBy(250); runCurrent()
-        assertEquals(4,writes.size, "The dial must not take control of a profile shot")
+        assertEquals(6,writes.size, "The dial must not take control of a profile shot")
+    }
+
+    @Test
+    fun queuedRotationUsesLiveTargetAndCountsTheAcknowledgementTowardWriteSpacing() = runTest {
+        val writes = mutableListOf<Pair<Long, Float>>()
+        val connectionReady = CompletableDeferred<Unit>()
+        val control = HomeManualControl(
+            backgroundScope,
+            {},
+            { _, resolve ->
+                connectionReady.await()
+                resolve()?.let { value ->
+                    writes += testScheduler.currentTime to value
+                    delay(60)
+                }
+            },
+            {},
+            { throw it },
+            clock = testScheduler.timeSource,
+        )
+        control.configure(capabilities.copy(minimumWriteIntervalMillis = 100), limits)
+        control.updateDevice(idle.copy(brewStatus = DeviceState.BrewStatus.FreeVariable))
+        control.turn(5f)
+        runCurrent()
+        control.turn(7f)
+        connectionReady.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(0L to 7f), writes)
+
+        advanceTimeBy(61)
+        control.turn(0f)
+        advanceTimeBy(38)
+        assertEquals(1, writes.size)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(listOf(0L to 7f, 100L to 0f), writes)
     }
 
     @Test
@@ -72,7 +127,7 @@ class HomeManualControlTest {
         val writes = mutableListOf<String>()
         val errors = mutableListOf<Throwable>()
         val control = HomeManualControl(backgroundScope, { writes += "start:$it" },
-            { mode,value -> writes += "$mode:$value"; error("Write failed") }, { writes += "stop" }, errors::add)
+            { mode, value -> value()?.let { writes += "$mode:$it"; error("Write failed") } }, { writes += "stop" }, errors::add)
         control.configure(capabilities, limits); control.updateDevice(idle)
         control.select(ManualPriority.Flow); control.turn(4.2f); control.startShot(); runCurrent()
         assertEquals(listOf("start:Flow","Flow:4.2","stop"),writes)
@@ -86,7 +141,7 @@ class HomeManualControlTest {
         lateinit var control: HomeManualControl
         control = HomeManualControl(backgroundScope,
             { writes += "start"; control.updateDevice(idle.copy(brewStatus = DeviceState.BrewStatus.FreeVariable)) },
-            { _, _ -> writes += "target" },
+            { _, value -> value()?.let { writes += "target" } },
             { writes += "stop"; control.updateDevice(idle) }, { throw it }, capture::abandon)
         control.configure(capabilities, limits)
         control.updateDevice(idle)
@@ -175,9 +230,11 @@ class HomeManualControlTest {
         val active = idle.copy(brewStatus = DeviceState.BrewStatus.FreeVariable)
         control = HomeManualControl(backgroundScope,
             { writes += "start"; control.updateDevice(active) },
-            { _, value ->
-                writes += "target:$value"
-                if (++targetWrites == 1) { failFirstTarget.await(); error("Old target write failed") }
+            { _, resolve ->
+                resolve()?.let { value ->
+                    writes += "target:$value"
+                    if (++targetWrites == 1) { failFirstTarget.await(); error("Old target write failed") }
+                }
             }, { writes += "stop" }, errors::add, { failedStarts++ })
         control.configure(capabilities, limits)
         control.updateDevice(idle)
@@ -202,8 +259,8 @@ class HomeManualControlTest {
         lateinit var control: HomeManualControl
         val active = idle.copy(brewStatus = DeviceState.BrewStatus.FreeVariable)
         control = HomeManualControl(backgroundScope,
-            { control.updateDevice(active) }, { _, value -> writes += value },
-            { control.updateDevice(idle) }, { throw it })
+            { control.updateDevice(active) }, { _, value -> value()?.let { writes += it } },
+            { control.updateDevice(idle) }, { throw it }, clock = testScheduler.timeSource)
         control.configure(capabilities, limits)
         control.updateDevice(idle)
         control.turn(4f)
@@ -219,6 +276,67 @@ class HomeManualControlTest {
         advanceTimeBy(200)
         runCurrent()
         assertEquals(listOf(4f, 3f), writes, "A queued dial value belongs only to the shot that produced it")
+    }
+
+    @Test
+    fun aTimedOutDialWriteDoesNotDisableTheNextShot() = runTest {
+        val writes = mutableListOf<Float>()
+        val errors = mutableListOf<Throwable>()
+        lateinit var control: HomeManualControl
+        val active = idle.copy(brewStatus = DeviceState.BrewStatus.FreeVariable)
+        control = HomeManualControl(backgroundScope,
+            { control.updateDevice(active) }, { _, resolve ->
+                resolve()?.let { value ->
+                    writes += value
+                    if (writes.size == 2) withTimeout(120) { awaitCancellation() }
+                }
+            }, { control.updateDevice(idle) }, errors::add, clock = testScheduler.timeSource)
+        control.configure(capabilities.copy(minimumWriteIntervalMillis = 100), limits)
+        control.updateDevice(idle)
+        control.startShot()
+        runCurrent()
+        control.turn(5f)
+        advanceTimeBy(250)
+        runCurrent()
+
+        control.stopShot()
+        runCurrent()
+        control.startShot()
+        runCurrent()
+        control.turn(3.6f)
+        advanceTimeBy(150)
+        runCurrent()
+
+        assertEquals(listOf(0f, 5f, 5f, 3.6f), writes)
+        assertEquals(1, errors.size)
+    }
+
+    @Test
+    fun aDragDuringTheSecondStartReachesTheMachineWhenTheShotIsConfirmed() = runTest {
+        val writes = mutableListOf<Float>()
+        lateinit var control: HomeManualControl
+        val active = idle.copy(brewStatus = DeviceState.BrewStatus.FreeVariable)
+        control = HomeManualControl(backgroundScope, {}, { _, resolve ->
+            resolve()?.let { writes += it }
+        }, { control.updateDevice(idle) }, { throw it }, clock = testScheduler.timeSource)
+        control.configure(capabilities.copy(minimumWriteIntervalMillis = 100), limits)
+        control.updateDevice(idle)
+        control.startShot()
+        runCurrent()
+        control.updateDevice(active)
+        runCurrent()
+        control.stopShot()
+        runCurrent()
+
+        control.startShot()
+        runCurrent()
+        control.turn(4.5f)
+        assertEquals(4.5f, control.state.value.target)
+        assertEquals(listOf(0f, 0f), writes, "Wait for the new shot before sending a live target")
+        control.updateDevice(active)
+        advanceTimeBy(150)
+        runCurrent()
+        assertEquals(listOf(0f, 0f, 4.5f), writes)
     }
 
 }

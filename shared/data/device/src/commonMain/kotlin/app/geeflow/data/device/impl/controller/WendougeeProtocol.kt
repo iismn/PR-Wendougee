@@ -2,6 +2,9 @@ package app.geeflow.data.device.impl.controller
 
 import app.geeflow.data.device.model.DeviceCapability
 import app.geeflow.data.device.model.DeviceConstraints
+import app.geeflow.data.device.model.DeviceState.BrewStatus
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 internal const val TAG = "WendougeeController"
 internal const val BLE_TRACE_TAG = "WendougeeBle"
@@ -9,8 +12,8 @@ internal const val BLE_TRACE_TAG = "WendougeeBle"
 internal const val DATA_UUID_SUFFIX = "2b10"
 internal const val CTRL_UUID_SUFFIX = "2c10"
 
-internal const val POLLING_INTERVAL_MS = 200L
-internal const val LIVE_POLLING_INTERVAL_MS = 70L
+private const val POLLING_INTERVAL_MS = 200L
+private const val LIVE_TELEMETRY_PERIOD_MS = 100L
 internal const val HEARTBEAT_TIMEOUT_MS = 10_000L
 
 internal const val MTU_SIZE = 512
@@ -27,8 +30,16 @@ internal const val SCALE_LIST_DELAY_MS = 200L
 internal const val POST_INIT_DELAY_MS = 300L
 internal const val NOTIFY_RESET_DELAY_MS = 100L
 internal const val POLL_BETWEEN_DELAY_MS = 30L
+internal const val FREEHAND_STATUS_INTERVAL_MS = 160L
 internal const val POLL_TIMEOUT_MS = 800L
 internal const val INIT_POLL_TIMEOUT_MS = 3000L
+
+internal fun BrewStatus.telemetryPollDelay(cycleElapsed: Duration): Duration = when (this) {
+    BrewStatus.Manual, BrewStatus.Profile, BrewStatus.FreeVariable ->
+        (LIVE_TELEMETRY_PERIOD_MS.milliseconds - cycleElapsed).coerceAtLeast(POLL_BETWEEN_DELAY_MS.milliseconds)
+    BrewStatus.Idle, BrewStatus.Cleaning, BrewStatus.WaterFlow -> POLLING_INTERVAL_MS.milliseconds
+}
+
 internal const val SCAN_TIMEOUT_MS = 12_000L
 internal const val WATCHDOG_INTERVAL_MS = 1_000L
 internal const val MODBUS_UNIT_ID: Byte = 0x01

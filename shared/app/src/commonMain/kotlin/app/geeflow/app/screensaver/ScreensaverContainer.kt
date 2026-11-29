@@ -14,6 +14,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
 import app.geeflow.ui.components.LocalShowScreensaver
+import app.geeflow.ui.components.LocalScreensaverWeatherAvailable
+import app.geeflow.data.user.model.ScreensaverDisplay
+import app.geeflow.data.user.model.ScreensaverWeatherCity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -34,10 +37,17 @@ internal fun ScreensaverContainer(
     modifier: Modifier = Modifier,
     timeout: Duration = timeoutMinutes.coerceAtLeast(1).minutes,
     timeSource: TimeSource = TimeSource.Monotonic,
+    display: ScreensaverDisplay = ScreensaverDisplay(),
+    weatherSource: (suspend (ScreensaverWeatherCity) -> ScreensaverWeather)? = null,
+    machine: (@Composable () -> ScreensaverMachine)? = null,
     content: @Composable () -> Unit,
 ) {
     var isScreensaverVisible by remember { mutableStateOf(false) }
     var lastInteraction by remember(timeSource) { mutableStateOf(timeSource.markNow()) }
+    val weatherCache = remember(display.weatherCity) { ScreensaverWeatherCache() }
+    val fetchWeather = remember(weatherSource, display.weatherCity) {
+        weatherSource?.let { source -> suspend { source(display.weatherCity) } }
+    }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, timeSource) {
@@ -80,7 +90,11 @@ internal fun ScreensaverContainer(
                     }
                 },
         ) {
-            CompositionLocalProvider(LocalShowScreensaver provides { isScreensaverVisible = true }) { content() }
+            CompositionLocalProvider(
+                LocalShowScreensaver provides { isScreensaverVisible = true },
+                LocalScreensaverWeatherAvailable provides (weatherSource != null),
+                content = content,
+            )
         }
 
         AnimatedVisibility(
@@ -90,6 +104,10 @@ internal fun ScreensaverContainer(
         ) {
             Screensaver(
                 sizePercent = clockSizePercent,
+                clockStyle = display.clockStyle,
+                weatherCity = display.weatherCity,
+                weather = rememberScreensaverWeather(fetchWeather, weatherCache),
+                machine = machine?.invoke(),
                 onDismiss = {
                     lastInteraction = timeSource.markNow()
                     isScreensaverVisible = false

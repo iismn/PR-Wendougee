@@ -26,10 +26,18 @@
 	<string>$(PRODUCT_NAME) uses the camera to scan QR codes for pairing espresso machines and importing profiles.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>$(PRODUCT_NAME) needs access to your photo library to select a profile picture.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Wendougee sends your approximate location to Open-Meteo to display local weather on the screensaver.</string>
+	<key>NSLocationDefaultAccuracyReduced</key>
+	<true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>$(PRODUCT_NAME) uses Bluetooth to discover, connect to, and communicate with your espresso machine and coffee scale.</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>
 	<string>$(PRODUCT_NAME) uses Bluetooth to discover, connect to, and communicate with your espresso machine and coffee scale.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>bluetooth-central</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UIRequiredDeviceCapabilities</key>

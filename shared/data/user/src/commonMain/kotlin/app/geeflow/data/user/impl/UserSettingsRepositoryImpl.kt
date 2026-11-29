@@ -15,6 +15,9 @@ import app.geeflow.data.user.model.AppTheme
 import app.geeflow.domain.ClockThemeSchedule
 import app.geeflow.data.user.model.HomeDockAction
 import app.geeflow.data.user.model.ChartType
+import app.geeflow.data.user.model.ScreensaverClockStyle
+import app.geeflow.data.user.model.ScreensaverDisplay
+import app.geeflow.data.user.model.ScreensaverWeatherCity
 import app.geeflow.data.user.model.TemperatureUnit
 import app.geeflow.data.user.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -99,6 +102,16 @@ class UserSettingsRepositoryImpl(
         (preferences[screensaverSizePercentKey(userId)] ?: 100).coerceIn(60, 200)
     }
 
+    override fun screensaverDisplay(userId: Long): Flow<ScreensaverDisplay> = dataStore.data.map { preferences ->
+        val style = preferences[screensaverClockStyleKey(userId)]
+        val city = preferences[screensaverWeatherCityKey(userId)]
+        ScreensaverDisplay(
+            clockStyle = ScreensaverClockStyle.entries.firstOrNull { it.name == style } ?: ScreensaverClockStyle.Analog,
+            showMachine = preferences[screensaverShowMachineKey(userId)] ?: false,
+            weatherCity = ScreensaverWeatherCity.entries.firstOrNull { it.name == city } ?: ScreensaverWeatherCity.CurrentLocation,
+        )
+    }
+
     override fun autoConnect(userId: Long): Flow<Boolean> = dataStore.data.map { preferences ->
         preferences[autoConnectKey(userId)] ?: true
     }
@@ -177,6 +190,18 @@ class UserSettingsRepositoryImpl(
         dataStore.edit { it[screensaverSizePercentKey(userId)] = percent.coerceIn(60, 200) }
     }
 
+    override suspend fun setScreensaverClockStyle(userId: Long, style: ScreensaverClockStyle) {
+        dataStore.edit { it[screensaverClockStyleKey(userId)] = style.name }
+    }
+
+    override suspend fun setScreensaverShowMachine(userId: Long, show: Boolean) {
+        dataStore.edit { it[screensaverShowMachineKey(userId)] = show }
+    }
+
+    override suspend fun setScreensaverWeatherCity(userId: Long, city: ScreensaverWeatherCity) {
+        dataStore.edit { it[screensaverWeatherCityKey(userId)] = city.name }
+    }
+
     override suspend fun setAutoConnect(userId: Long, enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[autoConnectKey(userId)] = enabled
@@ -203,6 +228,9 @@ class UserSettingsRepositoryImpl(
             preferences.remove(screensaverEnabledKey(userId))
             preferences.remove(screensaverTimeoutMinutesKey(userId))
             preferences.remove(screensaverSizePercentKey(userId))
+            preferences.remove(screensaverClockStyleKey(userId))
+            preferences.remove(screensaverShowMachineKey(userId))
+            preferences.remove(screensaverWeatherCityKey(userId))
             preferences.remove(autoConnectKey(userId))
             preferences.remove(temperatureUnitKey(userId))
             preferences.remove(paletteStyleKey(userId))
@@ -227,6 +255,9 @@ class UserSettingsRepositoryImpl(
     private fun screensaverEnabledKey(userId: Long) = booleanPreferencesKey(key("screensaver_enabled", userId))
     private fun screensaverTimeoutMinutesKey(userId: Long) = intPreferencesKey(key("screensaver_timeout_minutes", userId))
     private fun screensaverSizePercentKey(userId: Long) = intPreferencesKey(key("screensaver_size_percent", userId))
+    private fun screensaverClockStyleKey(userId: Long) = stringPreferencesKey(key("screensaver_clock_style", userId))
+    private fun screensaverShowMachineKey(userId: Long) = booleanPreferencesKey(key("screensaver_show_machine", userId))
+    private fun screensaverWeatherCityKey(userId: Long) = stringPreferencesKey(key("screensaver_weather_city", userId))
     private fun autoConnectKey(userId: Long) = booleanPreferencesKey(key("auto_connect", userId))
     private fun temperatureUnitKey(userId: Long) = stringPreferencesKey(key("temperature_unit", userId))
 
