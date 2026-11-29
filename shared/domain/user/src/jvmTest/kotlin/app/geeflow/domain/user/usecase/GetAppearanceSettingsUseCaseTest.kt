@@ -4,6 +4,8 @@ import app.geeflow.data.user.UserRepository
 import app.geeflow.data.user.UserSettingsRepository
 import app.geeflow.data.user.model.AppPaletteStyle
 import app.geeflow.data.user.model.AppTheme
+import app.geeflow.data.user.model.ScreensaverClockStyle
+import app.geeflow.data.user.model.ScreensaverDisplay
 import app.geeflow.data.user.model.ThemeMode
 import app.geeflow.data.user.model.User
 import app.geeflow.domain.ClockThemeSchedule
@@ -25,6 +27,7 @@ class GetAppearanceSettingsUseCaseTest {
     private val selected = MutableStateFlow<User?>(User(id = 7, name = "Ada"))
 
     private val customSchedule = requireNotNull(ClockThemeSchedule.Default.withTime(ClockThemeStage.Blackout, 23 * 60))
+    private val customScreensaver = ScreensaverDisplay(ScreensaverClockStyle.Dot, showMachine = true)
 
     init {
         every { settings.clockThemeSchedule(7) } returns flowOf(customSchedule)
@@ -32,6 +35,8 @@ class GetAppearanceSettingsUseCaseTest {
         every { users.selectedUser } returns selected
         every { settings.screensaverSizePercent(7) } returns flowOf(100)
         every { settings.screensaverSizePercent(8) } returns flowOf(160)
+        every { settings.screensaverDisplay(7) } returns flowOf(ScreensaverDisplay())
+        every { settings.screensaverDisplay(8) } returns flowOf(customScreensaver)
     }
 
     @Test
@@ -98,6 +103,7 @@ class GetAppearanceSettingsUseCaseTest {
             AppearanceSettings(
                 textSizePercent = 140,
                 screensaverSizePercent = 160,
+                screensaverDisplay = customScreensaver,
                 themeMode = ThemeMode.DARK,
                 appTheme = AppTheme.CUSTOM,
                 paletteStyle = AppPaletteStyle.VIBRANT,

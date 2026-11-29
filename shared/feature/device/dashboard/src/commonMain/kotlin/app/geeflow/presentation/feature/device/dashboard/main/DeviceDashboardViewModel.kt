@@ -164,8 +164,8 @@ internal class DeviceDashboardViewModel(
     private val manualControl = HomeManualControl(viewModelScope,
         start = { startFreeVariableBrewing(args.deviceId, it == ManualPriority.Flow) },
         setTarget = { mode, value ->
-            if (mode == ManualPriority.Pressure) setFreeBrewPressure(args.deviceId, value)
-            else setFreeBrewFlow(args.deviceId, value)
+            if (mode == ManualPriority.Pressure) setFreeBrewPressure.latest(args.deviceId, value)
+            else setFreeBrewFlow.latest(args.deviceId, value)
         }, stop = { stopFreeVariableBrewing(args.deviceId) }, onError = ::onError,
         onStartFailed = { manualRecipeCapture.abandon(); missingManualRecording?.cancel(); missingManualRecording = null })
 

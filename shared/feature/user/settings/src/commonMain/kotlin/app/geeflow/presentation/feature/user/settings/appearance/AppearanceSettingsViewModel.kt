@@ -16,6 +16,7 @@ import app.geeflow.domain.user.usecase.SetKeepScreenOnOnlyWhileChargingUseCase
 import app.geeflow.domain.user.usecase.SetKeepScreenOnUseCase
 import app.geeflow.domain.user.usecase.SetPaletteStyleUseCase
 import app.geeflow.domain.user.usecase.SetScreensaverEnabledUseCase
+import app.geeflow.domain.user.usecase.SetScreensaverDisplayUseCase
 import app.geeflow.domain.user.usecase.SetScreensaverTimeoutMinutesUseCase
 import app.geeflow.domain.user.usecase.SetScreensaverSizePercentUseCase
 import app.geeflow.presentation.feature.user.settings.appearance.AppearanceSettingsEvent.AppThemeChanged
@@ -53,6 +54,7 @@ internal class AppearanceSettingsViewModel(
     private val setScreensaverEnabled: SetScreensaverEnabledUseCase,
     private val setScreensaverTimeoutMinutes: SetScreensaverTimeoutMinutesUseCase,
     private val setScreensaverSizePercent: SetScreensaverSizePercentUseCase,
+    private val setScreensaverDisplay: SetScreensaverDisplayUseCase,
 ) : BaseViewModel<AppearanceSettingsViewState, Unit>(AppearanceSettingsViewState()) {
 
     private var colorPickerJob: Job? = null
@@ -74,6 +76,7 @@ internal class AppearanceSettingsViewModel(
                         screensaverEnabled = settings.screensaverEnabled,
                         screensaverTimeoutMinutes = settings.screensaverTimeoutMinutes,
                         screensaverSizePercent = settings.screensaverSizePercent,
+                        screensaverDisplay = settings.screensaverDisplay,
                     )
                 }
             }
@@ -129,6 +132,9 @@ internal class AppearanceSettingsViewModel(
         is KeepScreenOnOnlyWhileChargingChanged -> launch { setKeepScreenOnOnlyWhileCharging(event.enabled) }
         is ScreensaverChanged -> launch { setScreensaverEnabled(event.enabled) }
         is AppearanceSettingsEvent.ScreensaverSizeChanged -> launch { setScreensaverSizePercent(event.percent) }
+        is AppearanceSettingsEvent.ScreensaverClockStyleChanged -> launch { setScreensaverDisplay.setClockStyle(event.style) }
+        is AppearanceSettingsEvent.ScreensaverShowMachineChanged -> launch { setScreensaverDisplay.setShowMachine(event.show) }
+        is AppearanceSettingsEvent.ScreensaverWeatherCityChanged -> launch { setScreensaverDisplay.setWeatherCity(event.city) }
         is ScreensaverTimeoutClicked -> modify { copy(dialog = AppearanceSettingsViewState.Dialog.ScreensaverTimeout) }
         is ScreensaverTimeoutConfirmed -> launch {
             modify { copy(dialog = null) }

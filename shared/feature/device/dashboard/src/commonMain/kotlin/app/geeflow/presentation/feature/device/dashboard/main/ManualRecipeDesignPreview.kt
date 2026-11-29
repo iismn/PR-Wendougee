@@ -15,8 +15,11 @@ internal fun ManualRecipeDesignPreview(active: Boolean = false) {
         if (active) null else DeviceDashboardViewState.Dialog.ManualRecipe(
             name = "Morning manual", description = "A gentle start, then a steady finish.")) }
     var manual by remember { mutableStateOf(fixture.manual.copy(active = active)) }
+    val dashboard = rememberUpdatedState(
+        fixture.copy(manual = manual, brewButtonState = if (manual.active) BrewButtonState.Brewing else BrewButtonState.Idle),
+    )
     Box(Modifier.fillMaxSize()) {
-        ProfileHome(fixture.copy(manual = manual, brewButtonState = if (manual.active) BrewButtonState.Brewing else BrewButtonState.Idle), getMockProfileListViewState(), remember { SnackbarHostState() },
+        ProfileHome(dashboard, getMockProfileListViewState(), remember { SnackbarHostState() },
             onEvent = { event ->
                 when (event) {
                     DeviceDashboardEvent.DialStartClicked -> manual = manual.copy(active = true)

@@ -5,8 +5,11 @@ import app.geeflow.data.device.DeviceControllerFactory
 import app.geeflow.data.device.DeviceRepository
 import app.geeflow.data.device.model.Device
 import app.geeflow.data.device.model.DeviceConnection
+import app.geeflow.data.device.model.DeviceState
+import app.geeflow.data.device.model.DeviceState.ConnectionStatus
 import app.geeflow.data.device.model.SupportedDevice
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
@@ -14,6 +17,7 @@ import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -25,6 +29,7 @@ class DefaultDeviceControllerProviderTest {
     private val repository = mockk<DeviceRepository>(relaxed = true)
     private val factory = mockk<DeviceControllerFactory>()
     private val controller = mockk<DeviceController>(relaxed = true)
+    private val state = MutableStateFlow(DeviceState())
     private val device = Device(
         id = 1,
         name = "Coffee",
@@ -35,6 +40,7 @@ class DefaultDeviceControllerProviderTest {
     init {
         every { repository.getDeviceById(1) } returns device
         every { factory.create(SupportedDevice.WendougeeDataS) } returns controller
+        every { controller.deviceState } returns state
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -86,6 +92,58 @@ class DefaultDeviceControllerProviderTest {
 
         assertEquals(1, provider.currentDeviceId.value)
         verify(exactly = 1) { repository.updateConnection(1, resolved) }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `reconnects after link loss and backs off if the first retry fails`() = runTest {
+        var attempts = 0
+        val connection = controller.connection
+        coEvery { connection.connect(device) } coAnswers {
+            if (++attempts == 2) error("Machine is temporarily unavailable")
+            state.value = state.value.copy(connectionStatus = ConnectionStatus.Connected)
+            device.connection
+        }
+        val provider = DefaultDeviceControllerProvider(repository, factory, backgroundScope)
+
+        provider.connect(1)
+        provider.connect(1) // A foreground event should reuse the healthy link.
+        assertEquals(1, attempts)
+        state.value = state.value.copy(connectionStatus = ConnectionStatus.Disconnected)
+        runCurrent()
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(2, attempts)
+        advanceTimeBy(1_999)
+        assertEquals(2, attempts)
+        advanceTimeBy(1)
+        runCurrent()
+
+        assertEquals(3, attempts)
+        assertEquals(ConnectionStatus.Connected, state.value.connectionStatus)
+        assertEquals(1L, provider.currentDeviceId.value)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `explicit disconnect cancels a pending automatic retry`() = runTest {
+        val connection = controller.connection
+        coEvery { connection.connect(device) } coAnswers {
+            state.value = state.value.copy(connectionStatus = ConnectionStatus.Connected)
+            device.connection
+        }
+        val provider = DefaultDeviceControllerProvider(repository, factory, backgroundScope)
+        provider.connect(1)
+        state.value = state.value.copy(connectionStatus = ConnectionStatus.Disconnected)
+        runCurrent()
+
+        provider.disconnect(1)
+        advanceTimeBy(20_000)
+        runCurrent()
+
+        assertNull(provider.currentDeviceId.value)
+        coVerify(exactly = 1) { connection.connect(device) }
+        coVerify(exactly = 1) { connection.disconnect() }
     }
 
     @Test

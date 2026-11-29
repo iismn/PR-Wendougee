@@ -1,6 +1,11 @@
 <resources>
-    <string name="user_settings_screensaver_now">Show Dot clock now</string>
-    <string name="user_settings_screensaver_size">Dot clock size</string>
+    <string name="user_settings_screensaver_now">Preview screensaver</string>
+    <string name="user_settings_screensaver_size">Clock size</string>
+    <string name="user_settings_screensaver_clock_style">Clock style</string>
+    <string name="user_settings_screensaver_analog">Analog</string>
+    <string name="user_settings_screensaver_dot">Dot</string>
+    <string name="user_settings_screensaver_show_machine">Show machine status</string>
+    <string name="user_settings_screensaver_weather_city">Weather city</string>
     <string name="user_settings_screensaver_size_hint">Adjust the screensaver clock size. AM/PM stays separate.</string>
     <!-- User Settings -->
     <string name="user_settings_subtitle">Manage your profile and preferences</string>

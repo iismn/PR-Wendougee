@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import app.geeflow.ui.theme.GeeFlowThemePreview
@@ -18,27 +19,33 @@ import kotlin.test.*
 @OptIn(ExperimentalTestApi::class)
 class HomeManualDialTest {
     @Test
-    fun theDecimalNumberStaysAtTheDialCenterWhenTheUnitAndDigitCountChange() = runComposeUiTest {
+    fun theDecimalFieldKeepsItsPositionWhenTheDigitCountAndUnitChange() = runComposeUiTest {
         var state by mutableStateOf(HomeManualState(ready = true, connected = true, flowSupported = true))
         setContent { GeeFlowThemePreview(false) {
             HomeManualDial(state, 0, Color.Gray, {}, Modifier.size(640.dp, 560.dp))
         } }
-        fun assertCentered(value: String, unit: String) {
+        fun assertCentered(value: String, unit: String): DpRect {
             val dial = onNodeWithTag("home-manual-dial").getUnclippedBoundsInRoot()
             val number = onNodeWithTag("home-manual-number")
                 .assertContentDescriptionEquals(value).getUnclippedBoundsInRoot()
             val suffix = onNodeWithTag("home-manual-unit").assertTextEquals(unit).getUnclippedBoundsInRoot()
             val title = onNodeWithTag("home-manual-title").getUnclippedBoundsInRoot()
-            assertEquals((dial.left.value + dial.right.value) / 2f,
-                (number.left.value + number.right.value) / 2f, 1f, "The digits themselves must be horizontally centered")
+            // Two integer digits occupy twelve of the nineteen matrix columns, including gaps.
+            val decimalX = number.left.value + number.width.value * (12.5f / 19f)
+            assertEquals((dial.left.value + dial.right.value) / 2f, decimalX, 1f,
+                "The decimal point must align with the dial center")
             assertEquals((dial.top.value + dial.bottom.value) / 2f,
                 (number.top.value + number.bottom.value) / 2f, 1f, "The digits themselves must be vertically centered")
             assertTrue(suffix.left >= number.right, "The unit must sit beside the centered number")
             assertTrue(title.bottom <= number.top, "The mode label must sit above the number")
+            return number
         }
-        assertCentered("0.0", "bar")
+        runOnIdle { state = state.copy(pressure = 9.9f) }
+        val singleDigit = assertCentered("9.9", "bar")
+        runOnIdle { state = state.copy(pressure = 10f) }
+        assertEquals(singleDigit, assertCentered("10.0", "bar"))
         runOnIdle { state = state.copy(mode = ManualPriority.Flow, flow = 12f) }
-        assertCentered("12.0", "ml/s")
+        assertEquals(singleDigit, assertCentered("12.0", "ml/s"))
     }
 
     @Test
@@ -58,6 +65,27 @@ class HomeManualDialTest {
         dial.performTouchInput { down(Offset(width-15f,center.y)); moveTo(Offset(center.x,15f),200); up() }
         assertTrue(state.pressure < raised)
         assertTrue(events.all { it is DeviceDashboardEvent.DialTargetChanged })
+    }
+
+    @Test
+    fun theSameMarkSetsTheSameTargetRegardlessOfThePreviousValue() = runComposeUiTest {
+        var state by mutableStateOf(HomeManualState(ready = true, connected = true, pressure = 2f))
+        setContent { GeeFlowThemePreview(false) {
+            HomeManualDial(state, 0, Color.Gray, { event ->
+                if (event is DeviceDashboardEvent.DialTargetChanged) state = state.copy(pressure = event.value)
+            }, Modifier.size(640.dp, 560.dp))
+        } }
+        val dial = onNodeWithTag("home-manual-dial")
+        fun dragToTopMark() = dial.performTouchInput {
+            down(Offset(center.x - 45f, 19f))
+            moveTo(Offset(center.x, 15f), 200)
+            up()
+        }
+        dragToTopMark()
+        assertEquals(6f, state.pressure, 0.02f)
+        runOnIdle { state = state.copy(pressure = 10f) }
+        dragToTopMark()
+        assertEquals(6f, state.pressure, 0.02f)
     }
 
     @Test

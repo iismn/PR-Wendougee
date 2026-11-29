@@ -81,4 +81,17 @@ internal class WendougeeBrewingControl(private val owner: WendougeeController) :
         )
         Logger.withTag(TAG).d { "Free variable flow target set to $flow ml/s" }
     }
+
+    override suspend fun setLatestFreeBrewPressureTarget(pressure: () -> Float?) {
+        requireSession().modbus.writeLatestRegisters(WendougeeRegisters.FREE_VAR_TARGET_BASE) {
+            pressure()?.let { listOf((it * SENSOR_SCALE_FACTOR).toInt(), 0) }
+        }
+    }
+
+    override suspend fun setLatestFreeBrewFlowTarget(flow: () -> Float?) {
+        requireNotNull(owner.profilingCapabilities.liveFlow) { "Flow control is not supported by this model" }
+        requireSession().modbus.writeLatestRegisters(WendougeeRegisters.FREE_VAR_TARGET_BASE) {
+            flow()?.let { listOf(0, (it * SENSOR_SCALE_FACTOR).toInt()) }
+        }
+    }
 }

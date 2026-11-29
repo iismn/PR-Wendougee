@@ -5,8 +5,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Slider
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.TextButton
 import app.geeflow.ui.components.LocalShowScreensaver
+import app.geeflow.ui.components.LocalScreensaverWeatherAvailable
 import geeflow.shared.feature.user.settings.generated.resources.user_settings_screensaver_now
 import geeflow.shared.feature.user.settings.generated.resources.user_settings_screensaver_size
 import androidx.compose.runtime.*
@@ -34,6 +41,8 @@ import androidx.compose.ui.tooling.preview.PreviewWrapper
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.geeflow.data.user.model.AppTheme
+import app.geeflow.data.user.model.ScreensaverClockStyle
+import app.geeflow.data.user.model.ScreensaverWeatherCity
 import app.geeflow.data.user.model.ThemeMode
 import app.geeflow.navigation.Navigator
 import app.geeflow.navigation.NavigatorEffect
@@ -75,6 +84,14 @@ import geeflow.shared.feature.user.settings.generated.resources.user_settings_ap
 import geeflow.shared.feature.user.settings.generated.resources.user_settings_clock_schedule
 import geeflow.shared.feature.user.settings.generated.resources.user_settings_appearance_title
 import geeflow.shared.feature.user.settings.generated.resources.user_settings_text_size
+import geeflow.shared.feature.user.settings.generated.resources.user_settings_screensaver_clock_style
+import geeflow.shared.feature.user.settings.generated.resources.user_settings_screensaver_analog
+import geeflow.shared.feature.user.settings.generated.resources.user_settings_screensaver_dot
+import geeflow.shared.feature.user.settings.generated.resources.user_settings_screensaver_show_machine
+import geeflow.shared.feature.user.settings.generated.resources.user_settings_screensaver_weather_city
+import geeflow.shared.core.ui.generated.resources.Res as CoreRes
+import geeflow.shared.core.ui.generated.resources.screensaver_weather_cities
+import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -238,6 +255,37 @@ private fun AppearanceContent(
                 onCheckedChanged = { onEvent(ScreensaverChanged(it)) },
                 modifier = Modifier.fillMaxWidth(),
             )
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = GeeFlowTheme.spacing.contentHorizontal),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(stringResource(Res.string.user_settings_screensaver_clock_style), style = MaterialTheme.typography.titleMedium)
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().testTag("screensaver-clock-style")) {
+                    ScreensaverClockStyle.entries.forEachIndexed { index, style ->
+                        SegmentedButton(
+                            selected = viewState.screensaverDisplay.clockStyle == style,
+                            onClick = { onEvent(AppearanceSettingsEvent.ScreensaverClockStyleChanged(style)) },
+                            shape = SegmentedButtonDefaults.itemShape(index, ScreensaverClockStyle.entries.size),
+                        ) {
+                            Text(stringResource(when (style) {
+                                ScreensaverClockStyle.Analog -> Res.string.user_settings_screensaver_analog
+                                ScreensaverClockStyle.Dot -> Res.string.user_settings_screensaver_dot
+                            }))
+                        }
+                    }
+                }
+            }
+            GeeFlowToggleListItem(
+                title = stringResource(Res.string.user_settings_screensaver_show_machine),
+                checked = viewState.screensaverDisplay.showMachine,
+                onCheckedChanged = { onEvent(AppearanceSettingsEvent.ScreensaverShowMachineChanged(it)) },
+                modifier = Modifier.fillMaxWidth().testTag("screensaver-show-machine"),
+            )
+            if (LocalScreensaverWeatherAvailable.current) {
+                ScreensaverCityPicker(viewState.screensaverDisplay.weatherCity) {
+                    onEvent(AppearanceSettingsEvent.ScreensaverWeatherCityChanged(it))
+                }
+            }
             Column(Modifier.fillMaxWidth().padding(horizontal = GeeFlowTheme.spacing.contentHorizontal, vertical = 16.dp)) {
                 var clockSize by remember(viewState.screensaverSizePercent) { mutableFloatStateOf(viewState.screensaverSizePercent.toFloat()) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -286,6 +334,34 @@ private fun AppearanceContent(
             }
         }
     }
+}
+
+@Composable
+private fun ScreensaverCityPicker(selected: ScreensaverWeatherCity, onSelect: (ScreensaverWeatherCity) -> Unit) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val cityNames = stringArrayResource(CoreRes.array.screensaver_weather_cities)
+    GeeFlowListItem(
+        title = stringResource(Res.string.user_settings_screensaver_weather_city),
+        modifier = Modifier.fillMaxWidth().clickable { menuOpen = true },
+        trailingContent = {
+            Box {
+                TextButton(onClick = { menuOpen = true }, modifier = Modifier.testTag("screensaver-weather-city")) {
+                    Text(cityNames[selected.ordinal])
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, modifier = Modifier.heightIn(max = 360.dp)) {
+                    ScreensaverWeatherCity.entries.forEach { city ->
+                        DropdownMenuItem(
+                            text = { Text(cityNames[city.ordinal]) },
+                            onClick = {
+                                menuOpen = false
+                                onSelect(city)
+                            },
+                        )
+                    }
+                }
+            }
+        },
+    )
 }
 
 @PreviewWrapper(GeeFlowPreviewWrapper::class)

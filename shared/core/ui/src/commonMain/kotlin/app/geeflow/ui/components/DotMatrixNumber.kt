@@ -3,7 +3,7 @@ package app.geeflow.ui.components
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -11,26 +11,45 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.VerticalAlignmentLine
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import kotlin.math.roundToInt
+
+/** The horizontal position of a decimal point in the measured number. */
+val DotMatrixDecimalAnchor = VerticalAlignmentLine(::minOf)
 
 /** Seven-row dot digits, drawn at the requested height rather than relying on a system font. */
 @Composable
 fun DotMatrixNumber(value: Int, color: Color, modifier: Modifier = Modifier, glowColor: Color = color) =
     DotMatrixNumber(value.toString(), color, modifier, glowColor)
 
-/** Decimal points occupy one column and minus signs occupy three. */
+/** [minimumIntegerDigits] reserves leading space so decimal glyphs can keep a fixed anchor. */
 @Composable
-fun DotMatrixNumber(value: String, color: Color, modifier: Modifier = Modifier, glowColor: Color = color) {
-    DotMatrix(value, value, color, glowColor, clock = false, modifier = modifier)
+fun DotMatrixNumber(
+    value: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+    glowColor: Color = color,
+    minimumIntegerDigits: Int = 1,
+) {
+    DotMatrix(value, value, color, glowColor, clock = false, modifier = modifier, minimumIntegerDigits = minimumIntegerDigits)
 }
 
 @Composable
-fun DotMatrixClock(value: String, spokenTime: String, modifier: Modifier = Modifier) {
-    DotMatrix(value, spokenTime, Color.White.copy(alpha = .92f), Color.White, clock = true, modifier = modifier)
+fun DotMatrixClock(
+    value: String,
+    spokenTime: String,
+    modifier: Modifier = Modifier,
+    color: Color = Color.White.copy(alpha = .92f),
+    glowColor: Color = Color.White,
+) {
+    DotMatrix(value, spokenTime, color, glowColor, clock = true, modifier = modifier)
 }
 
 @Composable
@@ -41,84 +60,103 @@ private fun DotMatrix(
     glowColor: Color,
     clock: Boolean,
     modifier: Modifier,
+    minimumIntegerDigits: Int = 1,
 ) {
-    val matrix = remember(value, clock) { dotMatrix(value, clock) }
-    val lights = remember { mutableStateOf(matrix.dots.map { DotLight(it, 1f, 1f) }) }
+    val matrix = remember(value, clock, minimumIntegerDigits) { dotMatrix(value, clock, minimumIntegerDigits) }
+    val previous = remember { mutableStateOf(matrix) }
+    val pulse = remember { mutableStateOf<DotPulse?>(null) }
     val progress = remember { mutableFloatStateOf(1f) }
 
     LaunchedEffect(matrix) {
-        val visible = lights.value.associate { it.dot to it.brightness(progress.floatValue) }
-        val next = (visible.keys + matrix.dots).mapNotNull { dot ->
-            val from = visible[dot] ?: 0f
-            val to = if (dot in matrix.dots) 1f else 0f
-            if (from == 0f && to == 0f) return@mapNotNull null
-            val horizontal = (dot.column + matrix.columns / 2).toFloat() / (matrix.columns - 1).coerceAtLeast(1)
-            val wave = .65f * horizontal.coerceIn(0f, 1f) + .35f * dot.row / 6f
-            DotLight(dot, from, to, delay = wave * .36f)
-        }
-        if (next.all { it.from == it.to }) return@LaunchedEffect
+        val newDots = matrix.dots - previous.value.dots
+        previous.value = matrix
+        pulse.value = null
+        if (newDots.isEmpty()) return@LaunchedEffect
 
-        // Keep the visible light levels when a new value arrives mid-transition.
-        lights.value = next
+        // The glyph is always drawn from the current value. Only its halo animates.
         progress.floatValue = 0f
-        animate(0f, 1f, animationSpec = tween(210, easing = LinearEasing)) { fraction, _ ->
+        pulse.value = DotPulse(matrix, newDots)
+        animate(0f, 1f, animationSpec = tween(140, easing = LinearEasing)) { fraction, _ ->
             progress.floatValue = fraction
         }
-        lights.value = matrix.dots.map { DotLight(it, 1f, 1f) }
+        pulse.value = null
     }
 
     val padding = if (clock) 4 else 0
     val width = matrix.columns + padding
     val height = 7 + padding
-    Canvas(
+    Spacer(
         modifier.aspectRatio(width.toFloat() / height, matchHeightConstraintsFirst = !clock)
-            .semantics { contentDescription = label },
-    ) {
-        val pitch = minOf(size.width / width, size.height / height)
-        val radius = pitch * if (clock) .16f else .22f
-        val fraction = progress.floatValue
-        for (light in lights.value) {
-            val level = light.brightness(fraction)
-            if (level <= .005f) continue
-            val center = Offset(
-                size.width / 2f + light.dot.column * pitch,
-                size.height / 2f + (light.dot.row - 3) * pitch,
-            )
-            val halo = radius * 5f
-            drawCircle(
-                Brush.radialGradient(
-                    0f to glowColor.copy(alpha = level * if (clock) .22f else .28f),
-                    .3f to glowColor.copy(alpha = level * if (clock) .10f else .12f),
-                    1f to Color.Transparent,
-                    center = center, radius = halo,
-                ),
-                halo, center,
-            )
-            drawCircle(
-                Brush.radialGradient(
-                    listOf(glowColor.copy(alpha = level * if (clock) .35f else .5f), Color.Transparent),
-                    center, radius * 2f,
-                ),
-                radius * 2f, center,
-            )
-            drawCircle(color.copy(alpha = color.alpha * level), radius * (.75f + .25f * level), center)
-        }
-    }
+            .semantics { contentDescription = label }
+            .then(matrix.decimalColumn?.let { column ->
+                Modifier.layout { measurable, constraints ->
+                    val number = measurable.measure(constraints)
+                    val pitch = minOf(number.width.toFloat() / width, number.height.toFloat() / height)
+                    val anchor = (number.width / 2f + column * pitch).roundToInt()
+                    layout(number.width, number.height, mapOf(DotMatrixDecimalAnchor to anchor)) {
+                        number.place(0, 0)
+                    }
+                }
+            } ?: Modifier)
+            .drawWithCache {
+                val pitch = minOf(size.width / width, size.height / height)
+                val radius = pitch * if (clock) .16f else .22f
+                val halo = radius * 5f
+                val lights = matrix.dots.map { dot ->
+                    val center = Offset(
+                        size.width / 2f + dot.column * pitch,
+                        size.height / 2f + (dot.row - 3) * pitch,
+                    )
+                    val horizontal = (dot.column + matrix.columns / 2).toFloat() / (matrix.columns - 1).coerceAtLeast(1)
+                    DotLight(
+                        dot, center,
+                        delay = .24f * horizontal.coerceIn(0f, 1f) + .12f * dot.row / 6f,
+                        outerGlow = Brush.radialGradient(
+                            0f to glowColor.copy(alpha = if (clock) .36f else .46f),
+                            .3f to glowColor.copy(alpha = if (clock) .16f else .20f),
+                            1f to Color.Transparent,
+                            center = center, radius = halo,
+                        ),
+                        innerGlow = Brush.radialGradient(
+                            listOf(glowColor.copy(alpha = if (clock) .58f else .82f), Color.Transparent),
+                            center, radius * 2f,
+                        ),
+                    )
+                }
+
+                onDrawBehind {
+                    val activePulse = pulse.value?.takeIf { it.matrix == matrix }
+                    val fraction = progress.floatValue
+                    for (light in lights) {
+                        val accent = if (activePulse != null && light.dot in activePulse.dots) {
+                            val phase = ((fraction - light.delay) / (1f - light.delay)).coerceIn(0f, 1f)
+                            4f * phase * (1f - phase)
+                        } else 0f
+                        val glowAlpha = .61f + .39f * accent
+                        drawCircle(light.outerGlow, halo, light.center, alpha = glowAlpha)
+                        drawCircle(light.innerGlow, radius * 2f, light.center, alpha = glowAlpha)
+                        drawCircle(color, radius, light.center)
+                    }
+                }
+            },
+    )
 }
 
 private data class DotCell(val column: Int, val row: Int)
 
-private data class DotLayout(val columns: Int, val dots: Set<DotCell>)
+private data class DotLayout(val columns: Int, val dots: Set<DotCell>, val decimalColumn: Int?)
 
-private data class DotLight(val dot: DotCell, val from: Float, val to: Float, val delay: Float = 0f) {
-    fun brightness(progress: Float): Float {
-        val swept = ((progress - delay) / (1f - delay)).coerceIn(0f, 1f)
-        // A small immediate response keeps fast dial changes visible as the sweep catches up.
-        return from + (to - from) * (.2f * progress + .8f * swept)
-    }
-}
+private data class DotPulse(val matrix: DotLayout, val dots: Set<DotCell>)
 
-private fun dotMatrix(value: String, clock: Boolean): DotLayout {
+private data class DotLight(
+    val dot: DotCell,
+    val center: Offset,
+    val delay: Float,
+    val outerGlow: Brush,
+    val innerGlow: Brush,
+)
+
+private fun dotMatrix(value: String, clock: Boolean, minimumIntegerDigits: Int): DotLayout {
     val glyphs = value.mapNotNull { character ->
         when (character) {
             '.' -> DotPoint.takeUnless { clock }
@@ -128,10 +166,16 @@ private fun dotMatrix(value: String, clock: Boolean): DotLayout {
             else -> character.digitToIntOrNull()?.let(DotDigits::get)
         }
     }
-    val columns = (glyphs.sumOf { it.first().length } + glyphs.size - 1).coerceAtLeast(1)
+    val leadingColumns = if (!clock && '.' in value) {
+        val integerDigits = value.substringBefore('.').count(Char::isDigit)
+        (minimumIntegerDigits - integerDigits).coerceAtLeast(0) * (DotDigits.first().first().length + 1)
+    } else 0
+    val columns = (glyphs.sumOf { it.first().length } + glyphs.size - 1 + leadingColumns).coerceAtLeast(1)
+    var decimalColumn: Int? = null
     val dots = buildSet {
-        var x = -columns / 2
+        var x = -columns / 2 + leadingColumns
         for (glyph in glyphs) {
+            if (glyph === DotPoint && decimalColumn == null) decimalColumn = x
             glyph.forEachIndexed { row, cells ->
                 cells.forEachIndexed { column, cell ->
                     if (cell == '1') add(DotCell(x + column, row))
@@ -140,7 +184,7 @@ private fun dotMatrix(value: String, clock: Boolean): DotLayout {
             x += glyph.first().length + 1
         }
     }
-    return DotLayout(columns, dots)
+    return DotLayout(columns, dots, decimalColumn)
 }
 
 private val DotColon = listOf("0", "0", "1", "0", "1", "0", "0")

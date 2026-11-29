@@ -1,5 +1,7 @@
 package app.geeflow.presentation.feature.user.settings.appearance
 
+import app.geeflow.data.user.model.ScreensaverDisplay
+
 import app.geeflow.data.user.model.AppPaletteStyle
 import app.geeflow.data.user.model.AppTheme
 import app.geeflow.domain.ClockThemeSchedule
@@ -18,6 +20,7 @@ data class AppearanceSettingsViewState(
     val screensaverEnabled: Boolean = false,
     val screensaverTimeoutMinutes: Int = 5,
     val screensaverSizePercent: Int = 100,
+    val screensaverDisplay: ScreensaverDisplay = ScreensaverDisplay(),
     val dialog: Dialog? = null,
 ) {
     sealed interface Dialog {

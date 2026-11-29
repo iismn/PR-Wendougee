@@ -137,14 +137,15 @@ jobs:
           export MARKETING_VERSION=$VERSION_NAME
           export CURRENT_PROJECT_VERSION=$VERSION_CODE
 
-          # Find the downloaded profile UUID
+          # Read signing metadata from the downloaded profile.
           for f in ~/Library/MobileDevice/Provisioning\ Profiles/*.mobileprovision; do
             if [ -f "$f" ]; then
-              UUID=$(security cms -D -i "$f" 2>/dev/null | plutil -extract UUID raw - 2>/dev/null || true)
-              NAME=$(security cms -D -i "$f" 2>/dev/null | plutil -extract Name raw - 2>/dev/null || true)
-              if [ -n "$UUID" ]; then
+              PROFILE=$(security cms -D -i "$f" 2>/dev/null) || continue
+              UUID=$(printf '%s' "$PROFILE" | plutil -extract UUID raw - 2>/dev/null || true)
+              TEAM=$(printf '%s' "$PROFILE" | plutil -extract TeamIdentifier.0 raw - 2>/dev/null || true)
+              if [ -n "$UUID" ] && [ -n "$TEAM" ]; then
                 PROFILE_UUID="$UUID"
-                echo "Using Provisioning Profile: $NAME ($PROFILE_UUID)"
+                PROFILE_TEAM="$TEAM"
                 break
               fi
             fi
@@ -158,6 +159,7 @@ jobs:
 
           # Update ExportOptions.plist with manual signing and UUID
           plutil -replace signingStyle -string "manual" ExportOptions.plist
+          plutil -insert teamID -string "$PROFILE_TEAM" ExportOptions.plist
           plutil -remove provisioningProfiles ExportOptions.plist 2>/dev/null || true
           plutil -insert provisioningProfiles -xml "<dict><key>app.geeflow</key><string>$PROFILE_UUID</string></dict>" ExportOptions.plist
 
@@ -167,7 +169,7 @@ jobs:
             CODE_SIGN_STYLE=Manual \
             CODE_SIGN_IDENTITY="Apple Distribution" \
             PROVISIONING_PROFILE_SPECIFIER="$PROFILE_UUID" \
-            DEVELOPMENT_TEAM=6YSU8C88CY \
+            DEVELOPMENT_TEAM="$PROFILE_TEAM" \
             MARKETING_VERSION=$VERSION_NAME CURRENT_PROJECT_VERSION=$VERSION_CODE
 
           # Export IPA

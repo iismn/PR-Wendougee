@@ -70,6 +70,8 @@ kotlin {
             implementation(libs.coil.compose)
             implementation(libs.filekit.coil)
             implementation(libs.materialKolor)
+            implementation(libs.kotlinx.datetime)
+            implementation(libs.kotlinx.serialization.json)
         }
         commonTest.dependencies {
             implementation(libs.kotlinx.coroutines.test)

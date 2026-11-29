@@ -8,6 +8,9 @@ interface DeviceControllerProvider {
     fun getController(deviceId: Long): DeviceController
     fun observeController(deviceId: Long): Flow<DeviceController>
     suspend fun connect(deviceId: Long): Unit = error("Connection is not implemented by this provider")
+    suspend fun disconnect(deviceId: Long) {
+        getController(deviceId).connection.disconnect()
+    }
     suspend fun forgetController(deviceId: Long) {
         getController(deviceId).connection.disconnect()
     }

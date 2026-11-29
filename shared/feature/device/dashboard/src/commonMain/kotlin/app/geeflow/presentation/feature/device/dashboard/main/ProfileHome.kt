@@ -2,13 +2,13 @@ package app.geeflow.presentation.feature.device.dashboard.main
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.*
@@ -45,6 +46,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -53,8 +55,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.geeflow.presentation.feature.device.dashboard.components.*
-import app.geeflow.presentation.feature.device.dashboard.model.BrewChartModel
-import app.geeflow.presentation.feature.device.dashboard.model.chartModel
+import app.geeflow.data.device.model.BrewTimingTrace
+import app.geeflow.presentation.feature.device.dashboard.model.ChartData
 import app.geeflow.presentation.feature.device.dashboard.profiles.*
 import app.geeflow.ui.modifier.geeFlowInsetsPadding
 import app.geeflow.ui.theme.coffeeGlass
@@ -93,16 +95,17 @@ import geeflow.shared.core.ui.generated.resources.Res as CoreRes
 /** The profile overview uses the existing dashboard and profile events, including device guards. */
 @Composable
 internal fun ProfileHome(
-    state: DeviceDashboardViewState,
+    state: State<DeviceDashboardViewState>,
     profiles: ProfileListViewState,
     snackbar: SnackbarHostState,
     onEvent: (DeviceDashboardEvent) -> Unit,
     onProfileEvent: (ProfileListEvent) -> Unit,
     onShowCharts: () -> Unit,
 ) {
-    val selected = profiles.profiles.firstOrNull { it.selected }
-    val model = state.chartModel(profiles)
-    val point = state.brew.data.maxByOrNull { it.key }?.value
+    val measurements = state.rememberSelection { it.brew.data }
+    val latestPoint = remember(measurements) {
+        derivedStateOf(structuralEqualityPolicy()) { measurements.value.maxByOrNull { it.key }?.value }
+    }
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.1f
     val accent = if (dark) Color(0xFF7C9DBF) else Color(0xFF71877E)
     var pendingDelete by remember { mutableStateOf<String?>(null) }
@@ -126,32 +129,28 @@ internal fun ProfileHome(
             val leftWidth = (maxWidth * .16f).coerceIn(148.dp, 190.dp)
             val rightWidth = (maxWidth * .25f).coerceIn(250.dp, 320.dp)
             Column(Modifier.fillMaxSize()) {
-                TopBar(state.device, state.user.photoFileName, onEvent, compact = true,
+                HomeHeader(state, onEvent,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp))
                 val sidePanelInset = 24.dp
                 val metricsGap = 32.dp
-                Row(
+                HomeTelemetryRow(
+                    state, latestPoint,
                     modifier = Modifier.fillMaxWidth()
                         .padding(start = 12.dp, end = 12.dp, top = metricsGap, bottom = metricsGap - sidePanelInset)
                         .testTag("home-metrics"),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    HomeMetric(stringResource(CoreRes.string.common_pressure), state.device.pressure ?: number(point?.pressure), "bar")
-                    HomeMetric(stringResource(Res.string.home_flow), state.device.flowRate ?: number(point?.volumePerSecond), "ml/s")
-                    HomeMetric(stringResource(CoreRes.string.common_brew_boiler), state.device.brewBoilerTemp ?: "—", "°")
-                    HomeMetric(stringResource(CoreRes.string.common_steam_boiler), state.device.steamBoilerTemp ?: "—", "°")
-                }
+                )
                 Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     Column(
                         Modifier.width(leftWidth).fillMaxHeight().padding(top = sidePanelInset),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         val gaugeHeight = (this@BoxWithConstraints.maxHeight * .19f).coerceIn(120.dp, 144.dp)
-                        MachineSummary(state.device.flowRate?.toFloatOrNull() ?: point?.volumePerSecond ?: 0f,
-                            state.manual.flowRange.maximum, stringResource(Res.string.home_flow), "ml/s", "home-flow-gauge", accent, gaugeHeight,
+                        val flow = state.rememberSelection { it.device.flowRate?.toFloatOrNull() ?: latestPoint.value?.volumePerSecond ?: 0f }
+                        val pressure = state.rememberSelection { it.device.pressure?.toFloatOrNull() ?: latestPoint.value?.pressure ?: 0f }
+                        val maxFlow by state.rememberSelection { it.manual.flowRange.maximum }
+                        MachineSummary(flow, maxFlow, "F", stringResource(Res.string.home_flow), "ml/s", "home-flow-gauge", accent, gaugeHeight,
                             onOpen = { onEvent(DeviceDashboardEvent.DialModeChanged(ManualPriority.Flow)) })
-                        MachineSummary(state.device.pressure?.toFloatOrNull() ?: point?.pressure ?: 0f,
-                            12f, stringResource(CoreRes.string.common_pressure), "bar", "home-pressure-gauge", accent, gaugeHeight,
+                        MachineSummary(pressure, 12f, "P", stringResource(CoreRes.string.common_pressure), "bar", "home-pressure-gauge", accent, gaugeHeight,
                             onOpen = { onEvent(DeviceDashboardEvent.DialModeChanged(ManualPriority.Pressure)) })
                         Column(Modifier.weight(1f).coffeeSurface(MaterialTheme.shapes.medium).padding(8.dp)) {
                             Row(Modifier.fillMaxWidth().padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -190,7 +189,9 @@ internal fun ProfileHome(
                                     renderEffect = if (radius > .01f) BlurEffect(radius, radius, TileMode.Clamp) else null
                                     alpha = 1f - .12f * historyAmount.value
                                 }) {
-                                HomeManualDial(state.manual, state.brew.time, accent, onEvent, Modifier.fillMaxSize())
+                                val manual by state.rememberSelection { it.manual }
+                                val elapsedSeconds by state.rememberSelection { it.brew.time }
+                                HomeManualDial(manual, elapsedSeconds, accent, onEvent, Modifier.fillMaxSize())
                             }
                             androidx.compose.animation.AnimatedVisibility(
                                 visible = profiles.showHistory,
@@ -207,7 +208,7 @@ internal fun ProfileHome(
                         }
                         HomeDock(state, profiles, onEvent, onProfileEvent, onShowCharts)
                     }
-                    HomeBrewSummary(state, profiles, model, accent, dark, onProfileEvent,
+                    HomeBrewSummary(state, latestPoint, profiles, accent, dark, onProfileEvent,
                         Modifier.width(rightWidth).fillMaxHeight().padding(top = sidePanelInset).testTag("home-brew-summary"))
                 }
             }
@@ -217,15 +218,52 @@ internal fun ProfileHome(
 }
 
 @Composable
-private fun HomeBrewSummary(state: DeviceDashboardViewState, profiles: ProfileListViewState, model: BrewChartModel,
+private fun HomeHeader(state: State<DeviceDashboardViewState>, onEvent: (DeviceDashboardEvent) -> Unit, modifier: Modifier) {
+    val device by state.rememberSelection {
+        it.device.copy(brewBoilerTemp = null, steamBoilerTemp = null, pressure = null, flowRate = null)
+    }
+    TopBar(device, onEvent = onEvent, modifier = modifier, compact = true)
+}
+
+@Composable
+private fun HomeTelemetryRow(state: State<DeviceDashboardViewState>, latestPoint: State<ChartData?>, modifier: Modifier) {
+    val pressure = state.rememberSelection { it.device.pressure ?: number(latestPoint.value?.pressure) }.value
+    val flow = state.rememberSelection { it.device.flowRate ?: number(latestPoint.value?.volumePerSecond) }.value
+    val brewBoiler by state.rememberSelection { it.device.brewBoilerTemp ?: "—" }
+    val steamBoiler by state.rememberSelection { it.device.steamBoilerTemp ?: "—" }
+    val traceDraw = if (BrewTimingTrace.enabled) {
+        val previous = remember { arrayOfNulls<String>(2) }
+        Modifier.drawWithContent {
+            drawContent()
+            if (previous[0] != pressure || previous[1] != flow) {
+                previous[0] = pressure
+                previous[1] = flow
+                BrewTimingTrace.record("screen") { "p=$pressure f=$flow" }
+            }
+        }
+    } else Modifier
+    Row(modifier.then(traceDraw), horizontalArrangement = Arrangement.SpaceBetween) {
+        HomeMetric(stringResource(CoreRes.string.common_pressure), pressure, "bar")
+        HomeMetric(stringResource(Res.string.home_flow), flow, "ml/s")
+        HomeMetric(stringResource(CoreRes.string.common_brew_boiler), brewBoiler, "°")
+        HomeMetric(stringResource(CoreRes.string.common_steam_boiler), steamBoiler, "°")
+    }
+}
+
+@Composable
+private fun HomeBrewSummary(state: State<DeviceDashboardViewState>, latestPoint: State<ChartData?>, profiles: ProfileListViewState,
     accent: Color, dark: Boolean, onProfileEvent: (ProfileListEvent) -> Unit, modifier: Modifier) {
     val selected = profiles.profiles.firstOrNull { it.selected }
-    val point = state.brew.data.maxByOrNull { it.key }?.value
+    val brew by state.rememberSelection { it.brew }
+    val point = latestPoint.value
+    val targetData = brew.historyTarget ?: selected?.targetData.orEmpty()
+    val points = remember(brew.data) { brew.data.entries.sortedBy { it.key } }
+    val targets = remember(targetData) { targetData.entries.sortedBy { it.key } }
     Column(modifier.coffeeGlass(MaterialTheme.shapes.medium, prominent = true)
         .background(Brush.linearGradient(if (dark) listOf(Color(0xB54D719D), Color(0x80334767), Color(0xB5162848))
             else listOf(Color(0xB57498A8), Color(0x806D8D9D), Color(0x4DC8DADD))), MaterialTheme.shapes.medium).padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (profiles.showHistory) state.brew.name else selected?.name ?: stringResource(Res.string.home_select),
+            Text(if (profiles.showHistory) brew.name else selected?.name ?: stringResource(Res.string.home_select),
                 style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (selected != null) IconButton(onClick = { onProfileEvent(ProfileListEvent.EditProfileClicked(selected.id)) }) {
                 Icon(Icons.Outlined.MoreHoriz, stringResource(Res.string.device_dashboard_edit_profile), Modifier.size(20.dp))
@@ -238,14 +276,14 @@ private fun HomeBrewSummary(state: DeviceDashboardViewState, profiles: ProfileLi
         }
         Spacer(Modifier.height(22.dp))
         Text(stringResource(CoreRes.string.common_pressure), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        HomeCurve(model, false, accent, Modifier.fillMaxWidth().weight(1f))
+        HomeCurve(points, targets, false, accent, Modifier.fillMaxWidth().weight(1f))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(Res.string.home_duration), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            BrewTime(state.brew.time)
+            BrewTime(brew.time)
         }
         Spacer(Modifier.height(20.dp))
         Text(stringResource(Res.string.home_flow), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        HomeCurve(model, true, accent, Modifier.fillMaxWidth().weight(.65f))
+        HomeCurve(points, targets, true, accent, Modifier.fillMaxWidth().weight(.65f))
     }
 }
 
@@ -326,7 +364,7 @@ private fun HistoryOverlay(profiles: ProfileListViewState, onEvent: (ProfileList
 @Composable
 private fun HomeMetric(label: String, value: String, unit: String, small: Boolean = false) {
     val ink = MaterialTheme.colorScheme.onSurface
-    val display = Regex("-?\\d+(?:\\.\\d+)?").find(value)?.value ?: "—"
+    val display = remember(value) { HomeMetricNumber.find(value)?.value ?: "—" }
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(verticalAlignment = Alignment.Bottom) {
@@ -337,80 +375,128 @@ private fun HomeMetric(label: String, value: String, unit: String, small: Boolea
     }
 }
 
+private val HomeMetricNumber = Regex("-?\\d+(?:\\.\\d+)?")
+
 @Composable
-private fun MachineSummary(value: Float, maxValue: Float, label: String, unit: String, tag: String,
-    accent: Color, height: androidx.compose.ui.unit.Dp, onOpen: () -> Unit) {
+private fun MachineSummary(
+    value: State<Float>,
+    maxValue: Float,
+    glyph: String,
+    label: String,
+    unit: String,
+    tag: String,
+    accent: Color,
+    height: androidx.compose.ui.unit.Dp,
+    onOpen: () -> Unit,
+) {
     val ink = MaterialTheme.colorScheme.onSurface
-    Column(Modifier.fillMaxWidth().height(height).testTag(tag).coffeeSurface(MaterialTheme.shapes.medium).clickable(onClick = onOpen).padding(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.Start))
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(number(value), fontSize = 28.sp, fontWeight = FontWeight.Light, modifier = Modifier.alignByBaseline())
-            Text(unit, fontSize = 12.sp, color = ink.copy(alpha = .5f), modifier = Modifier.padding(start = 5.dp).alignByBaseline())
+    val displayedNeedle = animateFloatAsState(
+        targetValue = value.value,
+        animationSpec = tween(durationMillis = 80, easing = LinearOutSlowInEasing),
+        label = "live-gauge-needle",
+    )
+    val glyphStyle = MaterialTheme.typography.titleLarge.copy(color = ink, fontWeight = FontWeight.Medium)
+    val textMeasurer = rememberTextMeasurer()
+    Spacer(Modifier.fillMaxWidth().height(height).testTag(tag)
+        .coffeeSurface(MaterialTheme.shapes.medium)
+        .clickable(role = Role.Button, onClick = onOpen)
+        .semantics {
+            contentDescription = label
+            stateDescription = "${number(value.value)} $unit"
         }
-        Canvas(Modifier.fillMaxWidth().weight(1f)) {
-            val r = minOf(size.width * .46f, (size.height - 8.dp.toPx()).coerceAtLeast(1f))
-            val c = Offset(size.width / 2f, size.height - 2.dp.toPx())
-            drawArc(Brush.linearGradient(listOf(accent.copy(alpha = .06f), accent.copy(alpha = .6f))),
-                180f, 180f * (value / maxValue).coerceIn(0f, 1f), true,
-                topLeft = c - Offset(r, r), size = androidx.compose.ui.geometry.Size(r * 2, r * 2))
-            for (i in 0..48) {
-                val a = (180 + i * 3.75) * PI / 180
-                val v = Offset(cos(a).toFloat(), sin(a).toFloat())
-                drawLine(ink.copy(alpha = .35f), c + v * r, c + v * (r + if (i % 8 == 0) 6.dp.toPx() else 2.dp.toPx()), .7.dp.toPx())
+        .padding(12.dp)
+        .drawWithCache {
+            val radius = minOf(size.width * .46f, (size.height - 12.dp.toPx()).coerceAtLeast(1f))
+            val center = Offset(size.width / 2f, (size.height + radius) / 2f)
+            val arcSize = androidx.compose.ui.geometry.Size(radius * 2f, radius * 2f)
+            val arcOrigin = center - Offset(radius, radius)
+            val fill = Brush.linearGradient(listOf(accent.copy(alpha = .06f), accent.copy(alpha = .6f)))
+            val ticks = Path().apply {
+                for (i in 0..48) {
+                    val angle = (180 + i * 3.75) * PI / 180
+                    val direction = Offset(cos(angle).toFloat(), sin(angle).toFloat())
+                    val start = center + direction * radius
+                    val end = center + direction * (radius + if (i % 8 == 0) 6.dp.toPx() else 2.dp.toPx())
+                    moveTo(start.x, start.y)
+                    lineTo(end.x, end.y)
+                }
             }
-            val a = (180 + 180 * (value / maxValue).coerceIn(0f, 1f)) * PI / 180
-            drawLine(ink.copy(alpha = .6f), c, c + Offset(cos(a).toFloat(), sin(a).toFloat()) * r, .8.dp.toPx())
-        }
-    }
+            val tickStroke = Stroke(.7.dp.toPx())
+            val needleWidth = .8.dp.toPx()
+            val text = textMeasurer.measure(glyph, glyphStyle)
+            val textOrigin = Offset((size.width - text.size.width) / 2f, (size.height - text.size.height) / 2f)
+            onDrawBehind {
+                val sweep = 180f * (displayedNeedle.value / maxValue).coerceIn(0f, 1f)
+                drawArc(fill, 180f, sweep, true, topLeft = arcOrigin, size = arcSize)
+                drawPath(ticks, ink.copy(alpha = .35f), style = tickStroke)
+                val angle = (180 + sweep) * PI / 180
+                drawLine(ink.copy(alpha = .6f), center,
+                    center + Offset(cos(angle).toFloat(), sin(angle).toFloat()) * radius, needleWidth)
+                drawText(text, topLeft = textOrigin)
+            }
+        })
 }
 
 @Composable
-private fun HomeCurve(model: BrewChartModel, flow: Boolean, accent: Color, modifier: Modifier) {
+private fun HomeCurve(
+    points: List<Map.Entry<Float, ChartData>>,
+    targets: List<Map.Entry<Float, ChartData>>,
+    flow: Boolean,
+    accent: Color,
+    modifier: Modifier,
+) {
     val ink = MaterialTheme.colorScheme.onSurface
     val labelStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, color = ink.copy(alpha = .45f))
     val measurer = rememberTextMeasurer()
-    val points = model.measurements.entries.sortedBy { it.key }
-    val targets = model.targets.entries.sortedBy { it.key }
     val maxTime = maxOf(40f, points.lastOrNull()?.key ?: 0f, targets.lastOrNull()?.key ?: 0f)
     val maxValue = if (flow) maxOf(4f, points.maxOfOrNull { it.value.volumePerSecond } ?: 0f) else 12f
-    Canvas(modifier) {
-        val l = 20.dp.toPx(); val t = 14.dp.toPx(); val w = (size.width - l - 4.dp.toPx()).coerceAtLeast(1f)
-        val h = (size.height - t - 24.dp.toPx()).coerceAtLeast(1f)
-        fun position(x: Float, y: Float) = Offset(l + x / maxTime * w, t + h - (y / maxValue).coerceIn(0f, 1f) * h)
-        for (i in 0..3) {
-            val y = t + h * i / 3
-            drawLine(ink.copy(alpha = .12f), Offset(l, y), Offset(l + w, y), .5.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 4.dp.toPx())))
-            val label = measurer.measure((maxValue * (3-i) / 3).roundToInt().toString(), labelStyle)
-            drawText(label, topLeft = Offset(0f, y - label.size.height / 2))
+    Spacer(modifier.drawWithCache {
+        val left = 20.dp.toPx()
+        val top = 14.dp.toPx()
+        val width = (size.width - left - 4.dp.toPx()).coerceAtLeast(1f)
+        val height = (size.height - top - 24.dp.toPx()).coerceAtLeast(1f)
+        val bottom = top + height
+        fun x(time: Float) = left + time / maxTime * width
+        fun curve(entries: List<Map.Entry<Float, ChartData>>) = Path().apply {
+            entries.forEachIndexed { index, (time, point) ->
+                val value = if (flow) point.volumePerSecond else point.pressure
+                val y = bottom - (value / maxValue).coerceIn(0f, 1f) * height
+                if (index == 0) moveTo(x(time), y) else lineTo(x(time), y)
+            }
         }
-        val actual = Path()
-        points.forEachIndexed { i, entry ->
-            val p = position(entry.key, if (flow) entry.value.volumePerSecond else entry.value.pressure)
-            if (i == 0) actual.moveTo(p.x, p.y) else actual.lineTo(p.x, p.y)
-        }
-        if (points.isNotEmpty()) {
-            val fill = Path().apply {
+        val actual = curve(points)
+        val target = curve(targets)
+        val fill = points.takeIf { it.isNotEmpty() }?.let {
+            Path().apply {
                 addPath(actual)
-                lineTo(position(points.last().key, 0f).x, t + h)
-                lineTo(position(points.first().key, 0f).x, t + h)
+                lineTo(x(it.last().key), bottom)
+                lineTo(x(it.first().key), bottom)
                 close()
             }
-            drawPath(fill, Brush.verticalGradient(listOf(accent.copy(alpha = .28f), Color.Transparent), t, t + h))
-            drawPath(actual, ink.copy(alpha = .85f), style = Stroke(1.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
-        val target = Path()
-        targets.forEachIndexed { i, entry ->
-            val p = position(entry.key, if (flow) entry.value.volumePerSecond else entry.value.pressure)
-            if (i == 0) target.moveTo(p.x, p.y) else target.lineTo(p.x, p.y)
+        val fillBrush = Brush.verticalGradient(listOf(accent.copy(alpha = .28f), Color.Transparent), top, bottom)
+        val actualStroke = Stroke(1.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val targetStroke = Stroke(.9.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
+        val gridStroke = .5.dp.toPx()
+        val gridDash = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 4.dp.toPx()))
+        val axisY = List(4) { top + height * it / 3 }
+        val valueLabels = List(4) { measurer.measure((maxValue * (3 - it) / 3).roundToInt().toString(), labelStyle) }
+        val timeLabels = List(4) { measurer.measure("${(maxTime * (it + 1) / 4).roundToInt()}s", labelStyle) }
+        val timeLabelsY = bottom + 9.dp.toPx()
+        onDrawBehind {
+            axisY.forEachIndexed { index, y ->
+                drawLine(ink.copy(alpha = .12f), Offset(left, y), Offset(left + width, y), gridStroke, pathEffect = gridDash)
+                val label = valueLabels[index]
+                drawText(label, topLeft = Offset(0f, y - label.size.height / 2))
+            }
+            if (fill != null) {
+                drawPath(fill, fillBrush)
+                drawPath(actual, ink.copy(alpha = .85f), style = actualStroke)
+            }
+            if (targets.isNotEmpty()) drawPath(target, ink.copy(alpha = .28f), style = targetStroke)
+            timeLabels.forEachIndexed { index, label ->
+                drawText(label, topLeft = Offset(left + width * (index + 1) / 4 - label.size.width / 2, timeLabelsY))
+            }
         }
-        drawPath(target, ink.copy(alpha = .28f), style = Stroke(.9.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))))
-        for (i in 1..4) {
-            val text = measurer.measure("${(maxTime * i / 4).roundToInt()}s", labelStyle)
-            drawText(text, topLeft = Offset(l + w * i / 4 - text.size.width / 2, t + h + 9.dp.toPx()))
-        }
-    }
+    })
 }

@@ -5,6 +5,9 @@ package app.geeflow.data.user
 import app.geeflow.data.user.model.AppPaletteStyle
 import app.geeflow.data.user.model.AppTheme
 import app.geeflow.domain.ClockThemeSchedule
+import app.geeflow.data.user.model.ScreensaverClockStyle
+import app.geeflow.data.user.model.ScreensaverDisplay
+import app.geeflow.data.user.model.ScreensaverWeatherCity
 import app.geeflow.data.user.model.HomeDockAction
 import app.geeflow.data.user.model.ChartType
 import app.geeflow.data.user.model.TemperatureUnit
@@ -27,6 +30,7 @@ interface UserSettingsRepository {
     fun screensaverEnabled(userId: Long): Flow<Boolean>
     fun screensaverTimeoutMinutes(userId: Long): Flow<Int>
     fun screensaverSizePercent(userId: Long): Flow<Int>
+    fun screensaverDisplay(userId: Long): Flow<ScreensaverDisplay>
     fun autoConnect(userId: Long): Flow<Boolean>
     fun temperatureUnit(userId: Long): Flow<TemperatureUnit>
     suspend fun setHomeDockOrder(userId: Long, order: List<HomeDockAction>)
@@ -42,6 +46,9 @@ interface UserSettingsRepository {
     suspend fun setScreensaverEnabled(userId: Long, enabled: Boolean)
     suspend fun setScreensaverTimeoutMinutes(userId: Long, minutes: Int)
     suspend fun setScreensaverSizePercent(userId: Long, percent: Int)
+    suspend fun setScreensaverClockStyle(userId: Long, style: ScreensaverClockStyle)
+    suspend fun setScreensaverShowMachine(userId: Long, show: Boolean)
+    suspend fun setScreensaverWeatherCity(userId: Long, city: ScreensaverWeatherCity)
     suspend fun setAutoConnect(userId: Long, enabled: Boolean)
     suspend fun setTemperatureUnit(userId: Long, unit: TemperatureUnit)
     suspend fun clearUserSettings(userId: Long)

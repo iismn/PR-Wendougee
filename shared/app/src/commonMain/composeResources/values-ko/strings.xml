@@ -1,0 +1,31 @@
+<resources>
+    <string name="screensaver_am">오전</string>
+    <string name="screensaver_pm">오후</string>
+    <string name="screensaver_date">%1$d월 %2$d일 %3$s요일</string>
+    <string-array name="screensaver_weekdays">
+        <item>월</item><item>화</item><item>수</item><item>목</item>
+        <item>금</item><item>토</item><item>일</item>
+    </string-array>
+    <string name="screensaver_sunset">일몰</string>
+    <string name="screensaver_sunset_time">일몰 %1$s</string>
+    <string name="screensaver_high_low">최고 %1$d° · 최저 %2$d°</string>
+    <string name="screensaver_weather_loading">%1$s · 날씨 불러오는 중…</string>
+    <string name="screensaver_weather_unavailable">%1$s · 날씨를 불러올 수 없음</string>
+    <string name="screensaver_weather_location_denied">위치 접근을 허용하거나 화면 설정에서 날씨 지역을 골라 주세요.</string>
+    <string name="screensaver_clear">맑음</string>
+    <string name="screensaver_partly_cloudy">구름 조금</string>
+    <string name="screensaver_overcast">흐림</string>
+    <string name="screensaver_fog">안개</string>
+    <string name="screensaver_drizzle">이슬비</string>
+    <string name="screensaver_rain">비</string>
+    <string name="screensaver_snow">눈</string>
+    <string name="screensaver_thunderstorm">뇌우</string>
+    <string name="screensaver_machine_disconnected">머신 연결 안 됨</string>
+    <string name="screensaver_machine_connecting">연결 중</string>
+    <string name="screensaver_machine_alert">머신 확인 필요</string>
+    <string name="screensaver_machine_idle">대기 중</string>
+    <string name="screensaver_machine_cleaning">세척 중</string>
+    <string name="screensaver_machine_water_flow">물 흘리는 중</string>
+    <string name="screensaver_machine_brewing">추출 중</string>
+    <string name="screensaver_machine_boiler">추출 보일러 %1$d%2$s</string>
+</resources>

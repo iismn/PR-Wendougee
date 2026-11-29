@@ -8,9 +8,12 @@ import androidx.compose.ui.Modifier
 import app.geeflow.app.autoflush.AutoFlushHost
 import app.geeflow.app.navigation.RootNavigation
 import app.geeflow.app.screensaver.ScreensaverContainer
+import app.geeflow.app.screensaver.ScreensaverWeather
+import app.geeflow.app.screensaver.rememberScreensaverMachine
 import app.geeflow.app.theme.rememberAppColorScheme
 import app.geeflow.app.theme.rememberAppearanceSettings
 import app.geeflow.app.theme.toUiThemeMode
+import app.geeflow.data.user.model.ScreensaverWeatherCity
 import app.geeflow.platform.FullScreenEffect
 import app.geeflow.platform.ThemeModeEffect
 import app.geeflow.platform.isKeepScreenOnSupported
@@ -28,7 +31,10 @@ import org.koin.plugin.module.dsl.koinConfiguration
 import app.geeflow.data.user.model.ThemeMode as UserThemeMode
 
 @Composable
-fun App(closeApp: () -> Unit) {
+fun App(closeApp: () -> Unit) = App(weatherSource = null, closeApp = closeApp)
+
+@Composable
+internal fun App(weatherSource: (suspend (ScreensaverWeatherCity) -> ScreensaverWeather)?, closeApp: () -> Unit) {
     setSingletonImageLoaderFactory { context ->
         ImageLoader.Builder(context)
             .components { addPlatformFileSupport() }
@@ -65,6 +71,11 @@ fun App(closeApp: () -> Unit) {
                 enabled = appearance.screensaverEnabled && isKeepScreenOnSupported,
                 timeoutMinutes = appearance.screensaverTimeoutMinutes,
                 clockSizePercent = appearance.screensaverSizePercent,
+                display = appearance.screensaverDisplay,
+                weatherSource = weatherSource,
+                machine = if (appearance.screensaverDisplay.showMachine) {
+                    { rememberScreensaverMachine() }
+                } else null,
             ) {
                 RootNavigation(closeApp)
             }

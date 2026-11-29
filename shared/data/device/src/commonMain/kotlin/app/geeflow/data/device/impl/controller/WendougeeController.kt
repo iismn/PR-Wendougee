@@ -17,6 +17,8 @@ import app.geeflow.data.device.impl.controller.WendougeeCommands.CMD_SCALE_SEARC
 import app.geeflow.data.device.impl.controller.WendougeeCommands.CMD_SCALE_STATUS_REQUEST
 import app.geeflow.data.device.impl.controller.WendougeeCommands.CMD_SET_LANGUAGE
 import app.geeflow.data.device.model.Device
+import app.geeflow.data.device.model.BrewTimingTrace
+import app.geeflow.data.device.ble.modbus.ModbusFunctionCode
 import app.geeflow.data.device.model.DeviceCapability
 import app.geeflow.data.device.model.DeviceConnection
 import app.geeflow.data.device.model.DeviceState
@@ -48,6 +50,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 
 internal class WendougeeController(
     val model: SupportedDevice,
@@ -142,6 +145,7 @@ internal class WendougeeController(
                     notifications = responses,
                     write = {
                         check(session?.responses === responses) { "Expired BLE session" }
+                        if (BrewTimingTrace.enabled) traceWrite(it)
                         transport.writeData(link, it)
                     },
                     unitId = MODBUS_UNIT_ID,
@@ -153,7 +157,7 @@ internal class WendougeeController(
                 session = active
 
                 startObservingNotifications(active)
-                startWatchdog(link)
+                startWatchdog(active)
 
                 stateStore.updateMachine { it.copy(connectionStatus = ConnectionStatus.Synchronizing) }
 
@@ -194,7 +198,20 @@ internal class WendougeeController(
                 if (session !== active) return@collect
                 if (!notification.control) {
                     active.frames.receive(bytes).forEach { frame ->
+                        val previousTime = if (BrewTimingTrace.enabled) _deviceState.value.telemetryTime else null
                         stateStore.receive(frame, control = false)
+                        if (frame[0] == MODBUS_UNIT_ID) active.onModbusReply()
+                        if (BrewTimingTrace.enabled) {
+                            val state = _deviceState.value
+                            if (state.telemetryTime != previousTime) {
+                                BrewTimingTrace.record("sensor") {
+                                    "p=${state.pressure} f=${state.flowRate} v=${state.volume} mode=${state.brewStatus}" +
+                                        " w=${state.weight} wps=${state.weightRate} scale=${state.smartScale?.isConnected == true}"
+                                }
+                            } else if (frame.size == 8 && frame[1] == ModbusFunctionCode.WRITE_MULTIPLE_REGISTERS &&
+                                WendougeeFrameParser.u16be(frame, 2) == WendougeeRegisters.FREE_VAR_TARGET_BASE
+                            ) BrewTimingTrace.record("target_ack") { "" }
+                        }
                         active.responses.emit(frame)
                     }
                 } else {
@@ -207,21 +224,31 @@ internal class WendougeeController(
         }
     }
 
-    private fun startWatchdog(link: WendougeeBleConnection) {
+    private fun traceWrite(request: ByteArray) {
+        if (request.size < 8) return
+        val address = WendougeeFrameParser.u16be(request, 2)
+        when {
+            request[1] == ModbusFunctionCode.READ_HOLDING_REGISTERS && address == TELEMETRY_REGISTER_BASE ->
+                BrewTimingTrace.record("sensor_request") { "" }
+            request.size >= 13 && request[1] == ModbusFunctionCode.WRITE_MULTIPLE_REGISTERS &&
+                address == WendougeeRegisters.FREE_VAR_TARGET_BASE -> BrewTimingTrace.record("target_request") {
+                    "p=${WendougeeFrameParser.u16be(request, 7) / 10f} f=${WendougeeFrameParser.u16be(request, 9) / 10f}"
+                }
+        }
+    }
+
+    private fun startWatchdog(active: WendougeeSession) {
         watchdogJob?.cancel()
         watchdogJob = scope.launch {
-            while (isActive) {
-                delay(WATCHDOG_INTERVAL_MS)
-                if (transport.isDisconnected(link)) {
-                    val ours = _deviceState.value.connectionStatus
-                    if (ours != ConnectionStatus.Disconnected) {
-                        Logger.withTag(TAG).w { "BLE dropped unexpectedly during $ours — resetting" }
-                        connectJob?.cancel()
-                        resetToDisconnected()
-                    }
-                    break
-                }
-            }
+            val failure = awaitWendougeeLinkFailure(
+                replies = active.replyCount,
+                isReady = { _deviceState.value.connectionStatus == ConnectionStatus.Connected },
+                isDisconnected = { transport.isDisconnected(active.link) },
+            )
+            if (session !== active) return@launch
+            Logger.withTag(TAG).w { "BLE session lost: $failure" }
+            connectJob?.cancel()
+            resetToDisconnected()
         }
     }
 
@@ -252,18 +279,31 @@ internal class WendougeeController(
     }
 
     private suspend fun runPollingLoop(active: WendougeeSession) {
+        var lastStatus = TimeSource.Monotonic.markNow()
+        val timeout = POLL_TIMEOUT_MS.milliseconds
         while (currentCoroutineIsActive()) {
-            runCatching { pollLongOnce(active) }
-                .onFailure { Logger.withTag(TAG).w(it) { "Poll long missed" } }
-            delay(POLL_BETWEEN_DELAY_MS)
-            runCatching { pollShortOnce(active) }
-                .onFailure { Logger.withTag(TAG).w(it) { "Poll short missed" } }
-            val interval = if (_deviceState.value.brewStatus == DeviceState.BrewStatus.FreeVariable) {
-                LIVE_POLLING_INTERVAL_MS
-            } else {
-                POLLING_INTERVAL_MS
+            val cycleStarted = TimeSource.Monotonic.markNow()
+            val freehand = _deviceState.value.brewStatus == DeviceState.BrewStatus.FreeVariable
+            val statusDue = lastStatus.elapsedNow() >= FREEHAND_STATUS_INTERVAL_MS.milliseconds
+
+            // A freehand shot uses one background request per turn. A coalesced target
+            // write can use the connection before either kind of background read.
+            if (!freehand || !statusDue) {
+                runCatching { active.modbus.pollHoldingRegisters(TELEMETRY_REGISTER_BASE, TELEMETRY_REGISTER_COUNT, timeout) }
+                    .onFailure { Logger.withTag(TAG).w(it) { "Poll telemetry missed" } }
             }
-            delay(interval)
+            if (!freehand) delay(POLL_BETWEEN_DELAY_MS)
+            if (!freehand || statusDue) {
+                val result = runCatching { active.modbus.pollCoils(STATUS_COIL_BASE, STATUS_COIL_COUNT, timeout) }
+                    .onFailure { Logger.withTag(TAG).w(it) { "Poll status missed" } }
+                // Avoid starving telemetry if a status request times out.
+                if (result.getOrNull() != false) lastStatus = TimeSource.Monotonic.markNow()
+            }
+            if (freehand) {
+                delay(POLL_BETWEEN_DELAY_MS)
+                continue
+            }
+            delay(_deviceState.value.brewStatus.telemetryPollDelay(cycleStarted.elapsedNow()))
         }
     }
 

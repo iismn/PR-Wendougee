@@ -12,8 +12,6 @@
 	<string>automatic</string>
 	<key>stripSwiftSymbols</key>
 	<true/>
-	<key>teamID</key>
-	<string>6YSU8C88CY</string>
 	<key>uploadSymbols</key>
 	<true/>
 </dict>

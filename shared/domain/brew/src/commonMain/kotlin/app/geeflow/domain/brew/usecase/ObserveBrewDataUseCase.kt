@@ -67,7 +67,7 @@ class ObserveBrewDataUseCase(
         elapsedSeconds = timeInSeconds,
         startTime = startTime,
         inProgress = isBrewing,
-        dataPoints = data.toMap(),
+        dataPoints = pointsSnapshot(),
         recording = recorder?.snapshot(),
         executionTrace = trace,
     )
@@ -102,7 +102,7 @@ class ObserveBrewDataUseCase(
                 val sampleTime = state.telemetryTime.takeIf { freshTelemetry } ?: now
                 val sampleSeconds = acc.startTime?.let { sampleTime - it }
                     ?.toDouble(DurationUnit.SECONDS)?.toFloat()?.coerceAtLeast(0f) ?: 0f
-                acc.data[sampleSeconds] = currentPoint
+                acc.setPoint(sampleSeconds, currentPoint)
                 acc.lastSampleSeconds = sampleSeconds
                 acc.lastPoint = currentPoint
                 acc.lastTelemetryTime = state.telemetryTime
@@ -111,7 +111,7 @@ class ObserveBrewDataUseCase(
             if (acc.isBrewing && status == DeviceState.BrewStatus.Idle) {
                 acc.lastPoint?.let { previous ->
                     val finalPoint = previous.withFinalTotals(state)
-                    acc.data[acc.lastSampleSeconds] = finalPoint
+                    acc.setPoint(acc.lastSampleSeconds, finalPoint)
                     acc.lastPoint = finalPoint
                 }
             }
@@ -130,7 +130,8 @@ class ObserveBrewDataUseCase(
 
     private class Accumulator {
         var trace: ProfileExecutionTrace? = null
-        val data = mutableMapOf<Float, BrewDataPoint>()
+        private val data = mutableMapOf<Float, BrewDataPoint>()
+        private var publishedPoints: Map<Float, BrewDataPoint>? = null
         var recorder: FreeHandRecorder? = null
         var isBrewing = false
         var startTime: Instant? = null
@@ -139,6 +140,13 @@ class ObserveBrewDataUseCase(
         var lastSampleSeconds: Float = 0f
         var lastPoint: BrewDataPoint? = null
         var lastTelemetryTime: Instant? = null
+
+        fun setPoint(seconds: Float, point: BrewDataPoint) {
+            if (data.put(seconds, point) != point) publishedPoints = null
+        }
+
+        fun pointsSnapshot(): Map<Float, BrewDataPoint> =
+            publishedPoints ?: data.toMap().also { publishedPoints = it }
 
         fun reset(now: Instant, state: DeviceState) {
             trace = null
@@ -149,6 +157,7 @@ class ObserveBrewDataUseCase(
                 null
             }
             data.clear()
+            publishedPoints = null
             isBrewing = true
             startTime = now
             this.status = status

@@ -19,6 +19,31 @@ import kotlin.time.Duration.Companion.seconds
 
 class ModbusSessionTest {
     @Test
+    fun `busy background reads yield and a queued write resolves its target when the line clears`() = runTest {
+        val notifications = MutableSharedFlow<ByteArray>()
+        val writes = mutableListOf<ByteArray>()
+        val session = ModbusSession(notifications, { writes += it }, 1, 1.seconds)
+        var target = 50
+        val currentRead = async { session.readHoldingRegisters(1404, 1) }
+        runCurrent()
+        val liveTarget = async { session.writeLatestRegisters(1419) { listOf(target, 0) } }
+        runCurrent()
+
+        assertFalse(session.pollHoldingRegisters(1404, 1, 1.seconds))
+        assertFalse(session.pollCoils(182, 24, 1.seconds))
+        assertEquals(1, writes.size)
+        target = 73
+        notifications.emit(frame(1, 3, 2, 0, 1))
+        runCurrent()
+        assertEquals(listOf(1), currentRead.await())
+        assertTrue(writes.last().contentEquals(ModbusFrame.writeMultipleRegisters(1, 1419, listOf(73, 0))))
+        notifications.emit(frame(1, 16, 5, 139, 0, 2))
+        liveTarget.await()
+        session.writeLatestRegisters(1419) { null }
+        assertEquals(2, writes.size)
+    }
+
+    @Test
     fun `when connection session ends then cancels pending request`() = runTest {
         val notifications = MutableSharedFlow<ByteArray>()
         val connection = Job()

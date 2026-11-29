@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import app.geeflow.app.App
+import app.geeflow.data.device.model.BrewTimingTrace
 import app.geeflow.platform.LocalNativeSystemUi
 import app.geeflow.platform.NativeSystemUi
 import app.geeflow.presentation.feature.device.dashboard.DeviceDesignReviewContent
@@ -20,6 +21,7 @@ import app.geeflow.ui.components.NativeDeviceScanner
 import app.geeflow.ui.components.LocalNativeDeviceScanner
 import app.geeflow.presentation.feature.intro.IntroDesignPreview
 import platform.posix.exit
+import platform.Foundation.NSProcessInfo
 
 /** Kept in the exported app framework so Swift does not depend on Compose types. */
 interface NativeGlassHost : NativeDeviceScanner {
@@ -42,7 +44,11 @@ fun MainViewController(
     reviewNight: Boolean = false,
     reviewClockMinute: Int = -1,
 ) =
-    ComposeUIViewController(configure = { opaque = false }) {
+    ComposeUIViewController(configure = {
+        opaque = false
+        BrewTimingTrace.enabled = "--trace-brew-timing" in NSProcessInfo.processInfo.arguments
+        BrewTimingTrace.record("launch") { "" }
+    }) {
         val materials = remember(nativeGlassHost) {
             object : NativeCoffeeMaterials {
                 override fun setPhase(phase: Int) = nativeGlassHost.setPhase(phase)
@@ -64,7 +70,7 @@ fun MainViewController(
         }
         CompositionLocalProvider(LocalNativeCoffeeMaterials provides materials, LocalNativeDeviceScanner provides nativeGlassHost,
             LocalNativeSystemUi provides systemUi) {
-            if (reviewScene.isEmpty()) App { exit(0) }
+            if (reviewScene.isEmpty()) App(weatherSource = ::loadScreensaverWeather) { exit(0) }
             else {
                 val clock = reviewClockMinute.takeIf { it in 0 until 24 * 60 }
                     ?.let { coffeeClockAppearanceAt(it.toFloat()) }

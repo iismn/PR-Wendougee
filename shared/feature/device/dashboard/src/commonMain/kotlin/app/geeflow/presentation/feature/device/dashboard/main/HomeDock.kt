@@ -49,11 +49,15 @@ private data class DockItem(val action: HomeDockAction, val icon: ImageVector, v
 
 /** One gesture owner separates taps from a long-press reorder; releasing a drag can never brew. */
 @Composable
-internal fun HomeDock(state: DeviceDashboardViewState, profiles: ProfileListViewState,
+internal fun HomeDock(state: State<DeviceDashboardViewState>, profiles: ProfileListViewState,
     onEvent: (DeviceDashboardEvent) -> Unit, onProfileEvent: (ProfileListEvent) -> Unit, onShowCharts: () -> Unit) {
-    val idle = state.brewButtonState == BrewButtonState.Idle
-    val brewing = state.brewButtonState == BrewButtonState.Brewing
-    val brewLabel = stringResource(when (state.brewButtonState) {
+    val brewButtonState by state.rememberSelection { it.brewButtonState }
+    val hotWaterSupported by state.rememberSelection { it.hotWaterSupported }
+    val order by state.rememberSelection { it.dockOrder }
+    val userId by state.rememberSelection { it.user.id }
+    val idle = brewButtonState == BrewButtonState.Idle
+    val brewing = brewButtonState == BrewButtonState.Brewing
+    val brewLabel = stringResource(when (brewButtonState) {
         BrewButtonState.Brewing -> CoreRes.string.common_stop
         BrewButtonState.Syncing -> Res.string.device_dashboard_syncing
         BrewButtonState.Busy -> CoreRes.string.common_machine_busy
@@ -69,15 +73,15 @@ internal fun HomeDock(state: DeviceDashboardViewState, profiles: ProfileListView
             onEvent(DeviceDashboardEvent.FlowControlClicked) })
         add(DockItem(HomeDockAction.Flush, GeeFlowIcon.Flush, stringResource(CoreRes.string.common_flush), enabled = idle) {
             onEvent(DeviceDashboardEvent.ManualBrewClicked) })
-        if (state.hotWaterSupported) add(DockItem(HomeDockAction.HotWater, Icons.Outlined.WaterDrop,
+        if (hotWaterSupported) add(DockItem(HomeDockAction.HotWater, Icons.Outlined.WaterDrop,
             stringResource(CoreRes.string.common_hot_water), enabled = idle) { onEvent(DeviceDashboardEvent.HotWaterClicked) })
         add(DockItem(HomeDockAction.Scale, Icons.Outlined.Settings,
             stringResource(CoreRes.string.common_settings)) { onEvent(DeviceDashboardEvent.SettingsClicked) })
         add(DockItem(HomeDockAction.Brew, if (brewing) Icons.Outlined.Stop else Icons.Outlined.PlayArrow, brewLabel,
-            enabled = idle || brewing, hero = true, danger = brewing, loading = state.brewButtonState == BrewButtonState.Syncing) {
+            enabled = idle || brewing, hero = true, danger = brewing, loading = brewButtonState == BrewButtonState.Syncing) {
             onEvent(if (brewing) DeviceDashboardEvent.StopBrewClicked else DeviceDashboardEvent.BrewClicked) })
     }
-    ReorderableDock(items, state.dockOrder, state.user.id, onOrderChanged = { onEvent(DeviceDashboardEvent.DockOrderChanged(it)) })
+    ReorderableDock(items, order, userId, onOrderChanged = { onEvent(DeviceDashboardEvent.DockOrderChanged(it)) })
 }
 
 @Composable

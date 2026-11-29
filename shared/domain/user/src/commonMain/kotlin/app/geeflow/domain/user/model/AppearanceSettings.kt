@@ -2,6 +2,7 @@ package app.geeflow.domain.user.model
 
 import app.geeflow.data.user.model.AppPaletteStyle
 import app.geeflow.data.user.model.AppTheme
+import app.geeflow.data.user.model.ScreensaverDisplay
 import app.geeflow.domain.ClockThemeSchedule
 import app.geeflow.data.user.model.ThemeMode
 
@@ -18,4 +19,5 @@ data class AppearanceSettings(
     val screensaverEnabled: Boolean = false,
     val screensaverTimeoutMinutes: Int = 5,
     val screensaverSizePercent: Int = 100,
+    val screensaverDisplay: ScreensaverDisplay = ScreensaverDisplay(),
 )

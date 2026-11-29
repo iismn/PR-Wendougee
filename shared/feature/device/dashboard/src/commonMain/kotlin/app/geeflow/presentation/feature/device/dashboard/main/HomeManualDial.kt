@@ -30,12 +30,14 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import app.geeflow.ui.components.CoffeeMotionEasing
+import app.geeflow.ui.components.DotMatrixDecimalAnchor
 import app.geeflow.ui.components.DotMatrixNumber
 import app.geeflow.ui.theme.NativeMaterialShape
 import app.geeflow.ui.theme.coffeeGlass
@@ -50,6 +52,9 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.math.*
 import geeflow.shared.core.ui.generated.resources.Res as CoreRes
 
+private const val DIAL_START_DEGREES = 135f
+private const val DIAL_SWEEP_DEGREES = 270f
+
 @Composable
 internal fun HomeManualDial(state: HomeManualState, seconds: Int, accent: Color,
     onEvent: (DeviceDashboardEvent) -> Unit, modifier: Modifier = Modifier) {
@@ -58,6 +63,8 @@ internal fun HomeManualDial(state: HomeManualState, seconds: Int, accent: Color,
     val title = stringResource(if (state.mode == ManualPriority.Pressure) Res.string.home_manual_pressure else Res.string.home_manual_flow)
     val unit = if (state.mode == ManualPriority.Pressure) "bar" else "ml/s"
     val value = (round(state.target * 10) / 10f).toString()
+    val integerDigits = maxOf(state.pressureRange.maximum, state.flowRange.maximum)
+        .roundToInt().toString().length.coerceAtLeast(2)
     val enabled by rememberUpdatedState(state.canTurn)
     val current by rememberUpdatedState(state)
     val event by rememberUpdatedState(onEvent)
@@ -93,30 +100,30 @@ internal fun HomeManualDial(state: HomeManualState, seconds: Int, accent: Color,
                     } finally { touched = false }
                 }
                 .pointerInput(state.mode) {
-                    var position = 0f
+                    fun fromCenter(point: Offset) = point - Offset(size.width / 2f, size.height / 2f)
                     var accepted = false
                     detectDragGestures(onDragStart = { point ->
-                        val delta = point - Offset(size.width / 2f, size.height / 2f)
-                        accepted = enabled && delta.getDistance() > size.width * .24f
-                        position = current.target
-                    }, onDrag = { change, movement ->
+                        accepted = enabled && fromCenter(point).getDistance() > size.width * .24f
+                    }, onDrag = { change, _ ->
                         if (accepted && enabled) {
                             change.consume()
-                            val delta = change.position - Offset(size.width / 2f, size.height / 2f)
-                            val previous = delta - movement
-                            val next = atan2(delta.y, delta.x)
-                            var rotation = next - atan2(previous.y, previous.x)
-                            while (rotation > PI) rotation -= (2 * PI).toFloat()
-                            while (rotation < -PI) rotation += (2 * PI).toFloat()
-                            position = (position + rotation / (1.5f * PI.toFloat()) * (current.range.maximum - current.range.minimum))
-                                .coerceIn(current.range.minimum, current.range.maximum)
-                            event(DeviceDashboardEvent.DialTargetChanged(position))
+                            val delta = fromCenter(change.position)
+                            if (delta.getDistance() > size.width * .24f) {
+                                val degrees = atan2(delta.y, delta.x) * 180f / PI.toFloat()
+                                val sweep = (degrees - DIAL_START_DEGREES + 360f) % 360f
+                                // The unticked gap does not jump between minimum and maximum.
+                                if (sweep <= DIAL_SWEEP_DEGREES) {
+                                    val range = current.range
+                                    val target = range.minimum + (range.maximum - range.minimum) * (sweep / DIAL_SWEEP_DEGREES)
+                                    event(DeviceDashboardEvent.DialTargetChanged(target))
+                                }
+                            }
                         }
                     })
                 }) {
                 val r = size.minDimension / 2 - 12.dp.toPx()
                 for (i in 0..108) {
-                    val a = (135f + i * 2.5f) * PI / 180
+                    val a = (DIAL_START_DEGREES + DIAL_SWEEP_DEGREES * (i / 108f)) * PI / 180
                     val direction = Offset(cos(a).toFloat(), sin(a).toFloat())
                     val from = center + direction * r
                     val to = center + direction * (r - if (i % 9 == 0) 8.dp.toPx() else 3.dp.toPx())
@@ -127,14 +134,14 @@ internal fun HomeManualDial(state: HomeManualState, seconds: Int, accent: Color,
                     drawLine(ink.copy(alpha = (if (i % 9 == 0) .56f else .25f) + .30f * glow),
                         from, to, .8.dp.toPx(), StrokeCap.Round)
                 }
-                val a = (135 + 270 * fraction) * PI / 180
+                val a = (DIAL_START_DEGREES + DIAL_SWEEP_DEGREES * fraction) * PI / 180
                 val direction = Offset(cos(a).toFloat(), sin(a).toFloat())
                 drawLine(ink.copy(alpha = .76f), center + direction * (r * .40f), center + direction * (r - 13.dp.toPx()),
                     1.2.dp.toPx(), StrokeCap.Round)
                 drawCircle(ink, 3.dp.toPx(), center + direction * (r - 2.dp.toPx()))
             }
             ManualDialReadout(value, unit, title, if (state.active) "$seconds s" else null,
-                ink, Modifier.matchParentSize())
+                ink, integerDigits, Modifier.matchParentSize())
             ManualTransportButton(state, onEvent,
                 Modifier.align(Alignment.BottomCenter).padding(bottom = diameter * .14f))
         }
@@ -190,13 +197,14 @@ internal fun ManualTransportButton(state: HomeManualState, onEvent: (DeviceDashb
     }
 }
 
-/** The numeral is centred independently; neither its unit nor either label shifts its origin. */
+/** Anchor the decimal point to the dial center, keeping the unit beside the number. */
 @Composable
 private fun ManualDialReadout(value: String, unit: String, title: String, timer: String?, ink: Color,
-    modifier: Modifier = Modifier) {
+    integerDigits: Int, modifier: Modifier = Modifier) {
     Layout(modifier = modifier, content = {
         DotMatrixNumber(value, ink, Modifier.height(54.dp).testTag("home-manual-number"),
-            glowColor = if (ink.luminance() < .5f) Color(0xFF8EDFF5) else ink)
+            glowColor = if (ink.luminance() < .5f) Color(0xFF8EDFF5) else ink,
+            minimumIntegerDigits = integerDigits)
         Text(unit, style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = .72f),
             modifier = Modifier.testTag("home-manual-unit"))
         Text(title, style = MaterialTheme.typography.labelLarge, color = ink.copy(alpha = .72f),
@@ -205,11 +213,13 @@ private fun ManualDialReadout(value: String, unit: String, title: String, timer:
     }) { measurables, constraints ->
         val children = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
         val number = children[0]
-        val x = (constraints.maxWidth - number.width) / 2
+        val decimalAnchor = number[DotMatrixDecimalAnchor]
+        val x = if (decimalAnchor == AlignmentLine.Unspecified) (constraints.maxWidth - number.width) / 2
+            else constraints.maxWidth / 2 - decimalAnchor
         val y = (constraints.maxHeight - number.height) / 2
         layout(constraints.maxWidth, constraints.maxHeight) {
-            number.placeRelative(x, y)
-            children[1].placeRelative(x + number.width + 9.dp.roundToPx(), y + number.height - children[1].height)
+            number.place(x, y)
+            children[1].place(x + number.width + 9.dp.roundToPx(), y + number.height - children[1].height)
             children[2].placeRelative((constraints.maxWidth - children[2].width) / 2, y - children[2].height - 18.dp.roundToPx())
             if (timer != null) children[3].placeRelative((constraints.maxWidth - children[3].width) / 2, y + number.height + 18.dp.roundToPx())
         }

@@ -1,4 +1,11 @@
 <resources>
+    <string-array name="screensaver_weather_cities">
+        <item>Current location</item>
+        <item>Seoul</item><item>Incheon</item><item>Suwon</item><item>Seongnam</item><item>Goyang</item>
+        <item>Chuncheon</item><item>Gangneung</item><item>Daejeon</item><item>Sejong</item><item>Cheongju</item>
+        <item>Cheonan</item><item>Daegu</item><item>Ulsan</item><item>Busan</item><item>Changwon</item>
+        <item>Gwangju</item><item>Jeonju</item><item>Yeosu</item><item>Jeju</item>
+    </string-array>
     <string name="boiler_target">Target temperature</string>
     <string name="boiler_current">Current</string>
     <string name="boiler_range">Range</string>

@@ -7,10 +7,23 @@ import app.geeflow.data.device.model.DeviceState.BrewStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.milliseconds
 
 class WendougeeTelemetryParserTest {
     private var state = DeviceState()
     private val parser = WendougeeFrameParser(onStateUpdate = { state = state.it() })
+
+    @Test
+    fun `extraction modes count read time toward the fast cadence while preserving the poll gap`() {
+        listOf(BrewStatus.Manual, BrewStatus.Profile, BrewStatus.FreeVariable).forEach { status ->
+            assertEquals(70.milliseconds, status.telemetryPollDelay(30.milliseconds), status.name)
+            assertEquals(45.milliseconds, status.telemetryPollDelay(55.milliseconds), status.name)
+            assertEquals(30.milliseconds, status.telemetryPollDelay(120.milliseconds), status.name)
+        }
+        listOf(BrewStatus.Idle, BrewStatus.Cleaning, BrewStatus.WaterFlow).forEach { status ->
+            assertEquals(200.milliseconds, status.telemetryPollDelay(55.milliseconds), status.name)
+        }
+    }
 
     @Test
     fun `when a single status byte is idle then checksum bytes cannot report free variable brewing`() {

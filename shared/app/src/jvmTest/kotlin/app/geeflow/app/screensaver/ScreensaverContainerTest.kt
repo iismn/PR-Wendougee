@@ -29,8 +29,8 @@ class ScreensaverContainerTest {
             }
         } }
         onNodeWithTag("show").performClick()
-        onNodeWithTag("dot-screensaver").assertIsDisplayed().performTouchInput { click() }
-        onNodeWithTag("dot-screensaver").assertDoesNotExist()
+        onNodeWithTag("screensaver").assertIsDisplayed().performTouchInput { click() }
+        onNodeWithTag("screensaver").assertDoesNotExist()
         runOnIdle { assertEquals(0, pageClicks) }
     }
 
@@ -44,9 +44,9 @@ class ScreensaverContainerTest {
         } }
         runOnIdle { time += 2.minutes }
         mainClock.advanceTimeBy(1500)
-        onNodeWithTag("dot-screensaver").assertIsDisplayed().performTouchInput { click() }
-        onNodeWithTag("dot-screensaver").assertDoesNotExist()
+        onNodeWithTag("screensaver").assertIsDisplayed().performTouchInput { click() }
+        onNodeWithTag("screensaver").assertDoesNotExist()
         mainClock.advanceTimeBy(1500)
-        onNodeWithTag("dot-screensaver").assertDoesNotExist()
+        onNodeWithTag("screensaver").assertDoesNotExist()
     }
 }

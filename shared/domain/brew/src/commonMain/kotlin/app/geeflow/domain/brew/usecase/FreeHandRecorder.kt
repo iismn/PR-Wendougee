@@ -13,6 +13,7 @@ internal class FreeHandRecorder(private val startedAt: Instant, private val mode
     private var firstMeasurement: Instant? = null
     private var lastMeasurement: Instant? = null
     private var stopped = false
+    private var published: FreeHandRecording? = null
 
     fun capture(state: DeviceState) {
         if (state.freeHandStopRequested || state.brewStatus != DeviceState.BrewStatus.FreeVariable) stopped = true
@@ -33,9 +34,10 @@ internal class FreeHandRecorder(private val startedAt: Instant, private val mode
             ),
         )
         lastMeasurement = time
+        published = null
     }
 
-    fun snapshot(): FreeHandRecording? = samples.takeIf { it.isNotEmpty() }?.let {
-        FreeHandRecording(mode, it.toList())
+    fun snapshot(): FreeHandRecording? = published ?: samples.takeIf { it.isNotEmpty() }?.let {
+        FreeHandRecording(mode, it.toList()).also { published = it }
     }
 }

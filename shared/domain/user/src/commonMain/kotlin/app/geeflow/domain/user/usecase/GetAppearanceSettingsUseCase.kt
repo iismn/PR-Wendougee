@@ -54,13 +54,15 @@ class GetAppearanceSettingsUseCase(
                         screensaverTimeoutMinutes = screensaverTimeoutMinutes,
                     )
                 },
-            ) { settings, screenSettings ->
+                repository.screensaverDisplay(userId),
+            ) { settings, screenSettings, screensaverDisplay ->
                 settings.copy(
                     fullScreenMode = screenSettings.fullScreenMode,
                     keepScreenOn = screenSettings.keepScreenOn,
                     keepScreenOnOnlyWhileCharging = screenSettings.keepScreenOnOnlyWhileCharging,
                     screensaverEnabled = screenSettings.screensaverEnabled,
                     screensaverTimeoutMinutes = screenSettings.screensaverTimeoutMinutes,
+                    screensaverDisplay = screensaverDisplay,
                 )
             }
         }
