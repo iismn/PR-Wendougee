@@ -1,8 +1,6 @@
 package app.geeflow.app.screensaver
 
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -13,7 +11,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.PreviewWrapper
@@ -78,12 +75,7 @@ internal fun Screensaver(
     CoffeeAmbientPreview(
         ambient = ambient,
         modifier = modifier.fillMaxSize().testTag("screensaver").pointerInput(Unit) {
-            awaitEachGesture {
-                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).consume()
-                val up = waitForUpOrCancellation(PointerEventPass.Initial)
-                up?.consume()
-                if (up != null) dismiss()
-            }
+            detectTapGestures(onTap = { dismiss() })
         },
     ) {
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {

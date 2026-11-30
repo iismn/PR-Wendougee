@@ -11,6 +11,7 @@
     <string name="screensaver_high_low">High %1$d° · Low %2$d°</string>
     <string name="screensaver_weather_loading">%1$s · Loading weather…</string>
     <string name="screensaver_weather_unavailable">%1$s · Weather unavailable</string>
+    <string name="screensaver_weather_credit">Weather data by Open-Meteo, CC BY 4.0</string>
     <string name="screensaver_weather_location_denied">Allow location access or choose a weather city in Appearance.</string>
     <string name="screensaver_clear">Clear</string>
     <string name="screensaver_partly_cloudy">Partly cloudy</string>
