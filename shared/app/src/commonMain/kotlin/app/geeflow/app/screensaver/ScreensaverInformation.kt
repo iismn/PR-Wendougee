@@ -1,6 +1,7 @@
 package app.geeflow.app.screensaver
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -8,8 +9,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -108,8 +116,11 @@ private fun WeatherReading(
                 else -> null
             }
             val label = if (condition == null) location else "$location · ${stringResource(condition)}"
-            Text(label, color = ink, style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.titleMedium)
-            Text("Open-Meteo", color = ink, style = MaterialTheme.typography.labelSmall)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(label, Modifier.weight(1f, fill = false), color = ink,
+                    style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.titleMedium)
+                WeatherSourceLink(ink)
+            }
         }
         ScreensaverWeather.LocationDenied -> Text(
             stringResource(Res.string.screensaver_weather_location_denied),
@@ -127,6 +138,25 @@ private fun WeatherReading(
             )
         }
         null -> Unit
+    }
+}
+
+@Composable
+private fun WeatherSourceLink(ink: Color) {
+    val uriHandler = LocalUriHandler.current
+    val label = stringResource(Res.string.screensaver_weather_credit)
+    Box(
+        modifier = Modifier.size(32.dp).testTag("screensaver-weather-source")
+            .clickable(role = Role.Button) { uriHandler.openUri("https://open-meteo.com/en/licence") }
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(14.dp)) {
+            val stroke = 1.2.dp.toPx()
+            drawCircle(ink, radius = size.minDimension / 2 - stroke / 2, style = Stroke(stroke))
+            drawCircle(ink, radius = stroke / 2, center = Offset(center.x, size.height * .32f))
+            drawLine(ink, Offset(center.x, size.height * .49f), Offset(center.x, size.height * .71f), stroke, StrokeCap.Round)
+        }
     }
 }
 

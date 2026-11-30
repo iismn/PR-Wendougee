@@ -59,12 +59,10 @@ internal fun AnalogScreensaverClock(time: LocalDateTime, ink: Color, modifier: M
                 )
             }
             val minute = time.minute + time.second / 60f
-            val handColor = if (ink.luminance() < .18f) Color(0xFFFFFAE9) else ink
+            val handColor = if (ink.luminance() >= .18f) Color.White else Color.Black
             val hourTip = center + clockVector((time.hour % 12 + minute / 60f) / 12f, diameter * .25f)
             val minuteTip = center + clockVector(minute / 60f, diameter * .371f)
             val handWidth = diameter * .012f
-            drawLine(Color.Black.copy(alpha = .28f), center, hourTip, handWidth * 1.3f, StrokeCap.Round)
-            drawLine(Color.Black.copy(alpha = .28f), center, minuteTip, handWidth * 1.15f, StrokeCap.Round)
             drawLine(handColor, center, hourTip, handWidth, StrokeCap.Round)
             drawLine(handColor, center, minuteTip, handWidth * .78f, StrokeCap.Round)
             drawCircle(handColor, diameter * .012f)

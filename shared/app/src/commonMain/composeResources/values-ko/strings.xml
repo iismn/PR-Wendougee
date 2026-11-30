@@ -11,6 +11,7 @@
     <string name="screensaver_high_low">최고 %1$d° · 최저 %2$d°</string>
     <string name="screensaver_weather_loading">%1$s · 날씨 불러오는 중…</string>
     <string name="screensaver_weather_unavailable">%1$s · 날씨를 불러올 수 없음</string>
+    <string name="screensaver_weather_credit">날씨 데이터 출처 Open-Meteo, CC BY 4.0</string>
     <string name="screensaver_weather_location_denied">위치 접근을 허용하거나 화면 설정에서 날씨 지역을 골라 주세요.</string>
     <string name="screensaver_clear">맑음</string>
     <string name="screensaver_partly_cloudy">구름 조금</string>
