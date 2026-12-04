@@ -30,6 +30,13 @@
 	<string>$(PRODUCT_NAME) uses Bluetooth to discover, connect to, and communicate with your espresso machine and coffee scale.</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>
 	<string>$(PRODUCT_NAME) uses Bluetooth to discover, connect to, and communicate with your espresso machine and coffee scale.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>$(PRODUCT_NAME) sends boiler temperatures and water alerts to your SmartThings relay on your home network.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UIRequiredDeviceCapabilities</key>

@@ -68,6 +68,7 @@ fun App(closeApp: () -> Unit) {
                 appearance.keepScreenOn && (!appearance.keepScreenOnOnlyWhileCharging || connectedToPower),
             )
             AutoFlushHost()
+            SmartThingsRelayEffect()
         }
     }
 }
