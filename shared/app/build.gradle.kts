@@ -86,6 +86,8 @@ kotlin {
         }
         iosMain.dependencies {
             implementation(libs.blue.falcon.engine.ios)
+            implementation(libs.ktor.client.darwin)
+            implementation(libs.kotlinx.serialization.json)
         }
     }
 }

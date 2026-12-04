@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>PreferenceSpecifiers</key>
+    <array>
+        <dict>
+            <key>Type</key><string>PSGroupSpecifier</string>
+            <key>Title</key><string>SmartThings 연동</string>
+            <key>FooterText</key><string>집의 중계기에서 발급한 연결 문자열을 붙여넣으세요. 머신의 Bluetooth 연결은 앱이 유지합니다.</string>
+        </dict>
+        <dict>
+            <key>Type</key><string>PSTextFieldSpecifier</string>
+            <key>Title</key><string>연결 문자열</string>
+            <key>Key</key><string>smartThingsRelayPairing</string>
+            <key>DefaultValue</key><string></string>
+            <key>IsSecure</key><true/>
+            <key>AutocapitalizationType</key><string>None</string>
+            <key>AutocorrectionType</key><string>No</string>
+        </dict>
+    </array>
+</dict>
+</plist>
