@@ -4,7 +4,7 @@
 
 Control a Wendougee LITA espresso machine from your iPad.
 
-<img src="docs/review/wendougee-demo.gif" alt="Start a manual shot, follow pressure and flow, and save the shot as a recipe" width="1050">
+<img src="docs/review/wendougee-demo.gif" alt="Start a manual shot, turn the dial to change the pressure target, and open the recipe save dialog" width="1050">
 
 <sub>Manual brewing preview with demo data</sub>
 
