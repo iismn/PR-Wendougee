@@ -30,3 +30,11 @@ app.db
 !docs/UI-CHANGES.md
 /docs/screenshots/tablet-*.png
 /docs/screenshots/phone-[0-9].png
+
+# Local signing files
+*.keystore
+*.jks
+*.p12
+*.p8
+*.mobileprovision
+iosApp/Configuration/Local.xcconfig
